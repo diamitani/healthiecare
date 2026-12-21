@@ -14,6 +14,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import ClinicMap from '../components/ClinicMap.tsx';
+import HealthieLogo from '../components/HealthieLogo.tsx';
 import { formatTime12h, isClinicOpenNow } from '../lib/eligibility.ts';
 import type { Clinic, ClinicReport } from '../types/healthie.ts';
 
@@ -153,6 +154,14 @@ export default function ClinicDetailPage({
         }}
       />
       <div className="mx-auto max-w-7xl px-6 lg:px-8">
+        {/* Print-only Healthie Brand Masthead */}
+        <div className="mb-6 hidden items-center justify-between border-b border-[#E2DACB] pb-4 print:flex">
+          <HealthieLogo size="sm" />
+          <span className="font-mono text-[11px] text-[#52605A]">
+            Verified Clinic Summary · Call ahead to confirm hours &amp; intake rules
+          </span>
+        </div>
+
         {/* Breadcrumb */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2DACB] pb-6">
           <button

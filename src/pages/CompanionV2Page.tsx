@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   Stethoscope,
 } from 'lucide-react';
+import HealthieLogo from '../components/HealthieLogo.tsx';
 
 interface CompanionV2PageProps {
   onOpenClinics: () => void;
@@ -135,6 +136,9 @@ export default function CompanionV2Page({
       <div className="mx-auto max-w-7xl px-6 lg:px-8">
         {/* Editorial Intro */}
         <div className="max-w-3xl border-b border-[#E2DACB] pb-10">
+          <div className="mb-4">
+            <HealthieLogo size="sm" />
+          </div>
           <p className="text-xs font-medium text-[#01696f]">
             Coming Next · Healthie V2 Document Companion
           </p>

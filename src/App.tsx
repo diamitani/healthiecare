@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Menu, X } from 'lucide-react';
+import HealthieLogo from './components/HealthieLogo.tsx';
 import { INITIAL_CLINICS } from './data/seedClinics.ts';
 import { haversineMiles } from './lib/eligibility.ts';
 import {
@@ -211,9 +212,10 @@ export default function App() {
           <button
             type="button"
             onClick={() => navigate('home')}
-            className="font-editorial text-2xl font-semibold tracking-tight text-[#1B2420] whitespace-nowrap shrink-0"
+            aria-label="Healthie Home"
+            className="-ml-1 inline-flex items-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#01696f] shrink-0"
           >
-            Healthie
+            <HealthieLogo size="md" />
           </button>
 
           <nav
@@ -380,12 +382,13 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigate('home')}
-              className="font-editorial text-xl font-semibold text-[#1B2420]"
+              aria-label="Healthie Home"
+              className="-ml-1 inline-flex items-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#01696f]"
             >
-              Healthie
+              <HealthieLogo size="md" />
             </button>
-            <p className="mt-1.5 max-w-md leading-relaxed">
-              Informational public clinic directory, hospital charity care guide, and affordable insurance marketplace. Not medical, clinical, or legal advice. Always call ahead to confirm hours and intake rules.
+            <p className="mt-2 max-w-md leading-relaxed">
+              Healthie allows anyone to find affordable health care through its directory of free clinics, sliding-scale facilities, and Charity Care hospital systems. Informational directory only — not medical, clinical, or legal advice.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-6">
