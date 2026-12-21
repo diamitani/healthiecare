@@ -1,7 +1,12 @@
 # Healthie Official API + MCP
 
-Base: same host as the Healthie site. OpenAPI: `/api/v1/openapi.json`
-(repo: docs/openapi.json). Dataset card: docs/DATASET-CARD.md.
+Canonical site: https://healthie.longlivemonarch.com
+Canonical API base: `https://healthie.longlivemonarch.com/api/v1`
+Canonical MCP endpoint: `https://healthie.longlivemonarch.com/mcp`
+OpenAPI: https://healthie.longlivemonarch.com/api/v1/openapi.json (repo: docs/openapi.json).
+Dataset card: docs/DATASET-CARD.md. The healthiecare.vercel.app alias
+serves the same deployment; new integrations should use the canonical
+domain above.
 
 ## REST v1
 - `GET /api/v1/clinics?zip=60626&verifiedPriceOnly=true`
@@ -14,7 +19,7 @@ Base: same host as the Healthie site. OpenAPI: `/api/v1/openapi.json`
 - `POST /api/v1/corrections` queue correction/claim; sends nothing
 
 ## MCP
-`POST /mcp` streamable HTTP JSON-RPC: initialize, tools/list, tools/call.
+`POST https://healthie.longlivemonarch.com/mcp` streamable HTTP JSON-RPC: initialize, tools/list, tools/call.
 Tools: search_clinics, get_clinic, estimate_sliding_fee,
 get_coverage_stats, list_directories, submit_correction.
 
@@ -29,3 +34,8 @@ No PHI accepted. Emergency: call 911. Prices are sourced posted
 schedules, not quotes; call to confirm. Raw contact emails never
 exposed; only contact_route_exists. Eligibility-restricted listings
 labeled (VA veterans, Ryan White HIV, Title X, dental schools verify).
+
+## V2 guide agent (preview, clinician review pending)
+`GET https://healthie.longlivemonarch.com/api/agent/health`, `POST https://healthie.longlivemonarch.com/api/agent/intake`,
+`POST https://healthie.longlivemonarch.com/api/agent/guide`, `GET https://healthie.longlivemonarch.com/api/agent/search`,
+`GET https://healthie.longlivemonarch.com/api/agent/rag`. Not medical advice; 911 emergency, 988 crisis.

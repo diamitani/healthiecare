@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { safeJson } from '../lib/fetchJson.ts';
 import {
   AlertTriangle,
   ArrowRight,
@@ -115,7 +116,7 @@ export default function StateGuidePage({
           focus: 'all',
         }),
       });
-      const data = await res.json();
+      const data: any = (await safeJson(res)) || {};
       if (!res.ok) {
         throw new Error(data.error || `Unable to search additional clinics in ${selectedState.name}.`);
       }
@@ -153,7 +154,7 @@ export default function StateGuidePage({
           limit: 40,
         }),
       });
-      const data = await res.json();
+      const data: any = (await safeJson(res)) || {};
       if (!res.ok) {
         throw new Error(data.error || `Unable to import official HRSA sites for ${selectedState.name}.`);
       }

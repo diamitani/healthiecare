@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { safeJson } from './fetchJson.ts';
 
 export interface DirectoryStats {
   totalListings: number;
@@ -13,7 +14,7 @@ export function useDirectoryStats(): DirectoryStats | null {
   useEffect(() => {
     let active = true;
     fetch('/api/v1/stats')
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok ? safeJson(r) : null))
       .then((d) => { if (active && d && typeof d.totalListings === 'number') setStats(d); })
       .catch(() => {});
     return () => { active = false; };

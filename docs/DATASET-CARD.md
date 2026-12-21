@@ -2,6 +2,8 @@
 
 Free and sliding-scale clinic directory for uninsured people.
 Platform key: `healthie` (Diamitani Industries associate key).
+Canonical site: https://healthie.longlivemonarch.com
+API: https://healthie.longlivemonarch.com/api/v1 · MCP: https://healthie.longlivemonarch.com/mcp
 System of record: master Supabase project, `healthie` schema
 (shared until Oracle migration; plain Postgres, portable).
 

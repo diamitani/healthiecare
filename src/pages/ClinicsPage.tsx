@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { safeJson } from '../lib/fetchJson.ts';
 import {
   ArrowDown,
   ArrowUp,
@@ -160,7 +161,7 @@ export default function ClinicsPage({
       if (serviceFilter !== 'All Services') params.set('service', serviceFilter);
       if (postedFeesOnly) params.set('verifiedPriceOnly', 'true');
       fetch(`/api/v1/clinics?${params}`)
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => (r.ok ? safeJson(r) : null))
         .then((d) => {
           if (!d || !Array.isArray(d.results)) return;
           setServerTotal(d.total);
@@ -377,7 +378,7 @@ export default function ClinicsPage({
           focus: discoverFocus,
         }),
       });
-      const data = await res.json();
+      const data: any = (await safeJson(res)) || {};
       if (!res.ok) {
         throw new Error(data.error || 'Could not expand clinics right now.');
       }
@@ -419,7 +420,7 @@ export default function ClinicsPage({
           limit: 50,
         }),
       });
-      const data = await res.json();
+      const data: any = (await safeJson(res)) || {};
       if (!res.ok) {
         throw new Error(data.error || 'Could not import official HRSA clinics right now.');
       }
@@ -469,7 +470,7 @@ export default function ClinicsPage({
           website: subWebsite,
         }),
       });
-      const data = await res.json();
+      const data: any = (await safeJson(res)) || {};
       if (res.ok && data.report) {
         onReportSubmitted(data.report as ClinicReport);
         setSubmitDone(true);

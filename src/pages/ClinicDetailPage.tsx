@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { safeJson } from '../lib/fetchJson.ts';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -132,7 +133,7 @@ export default function ClinicDetailPage({
           companyWebsiteTrap: honeypot,
         }),
       });
-      const data = await res.json();
+      const data: any = (await safeJson(res)) || {};
       if (!res.ok) throw new Error(data.error || 'Could not submit update.');
       if (data.report) onReportSubmitted(data.report as ClinicReport);
       setReportSuccess(true);

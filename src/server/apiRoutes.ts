@@ -180,7 +180,7 @@ export function healthieApiRouter() {
       error: { code: -32601, message: `method not found: ${method}` } });
   });
   r.get(['/mcp', '/api/mcp'], (_req, res) => res.json({
-    name: 'healthie', transport: 'streamable-http',
+    name: 'healthie', transport: 'streamable-http', endpoint: 'https://healthie.longlivemonarch.com/mcp', apiBase: 'https://healthie.longlivemonarch.com/api/v1',
     tools: MCP_TOOLS.map(t => t.name),
     note: 'POST JSON-RPC initialize, tools/list, tools/call.' }));
   return r;
