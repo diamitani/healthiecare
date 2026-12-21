@@ -24,6 +24,7 @@ interface ClinicDetailPageProps {
   nearbyClinics: Clinic[];
   isSaved: boolean;
   onBack: () => void;
+  onSearch?: (query: string) => void;
   onOpenClinic: (clinic: Clinic) => void;
   onToggleSave: (clinicId: string) => void;
   onOpenCharityCare: () => void;
@@ -45,12 +46,14 @@ export default function ClinicDetailPage({
   nearbyClinics,
   isSaved,
   onBack,
+  onSearch,
   onOpenClinic,
   onToggleSave,
   onOpenCharityCare,
   onReportSubmitted,
 }: ClinicDetailPageProps) {
   const [showReportForm, setShowReportForm] = useState(false);
+  const [detailSearch, setDetailSearch] = useState('');
   const [reportKind, setReportKind] = useState<'outdated_info' | 'claim_clinic'>('outdated_info');
   const [issueType, setIssueType] = useState('Hours changed or clinic closed');
   const [details, setDetails] = useState('');
@@ -171,8 +174,14 @@ export default function ClinicDetailPage({
             className="inline-flex items-center gap-2 text-xs font-medium text-[#52605A] hover:text-[#01696f]"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to All Clinics
+            Back to results{clinic.zip ? ` near ${clinic.zip}` : ''}
           </button>
+          {onSearch && (
+            <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); onSearch(detailSearch.trim()); }}>
+              <input value={detailSearch} onChange={(e) => setDetailSearch(e.target.value)} placeholder="Search another ZIP or clinic" aria-label="Search another ZIP or clinic" className="h-10 w-52 rounded-lg border border-[#E2DACB] bg-[#FDFBF6] px-3 text-sm" />
+              <button type="submit" className="h-10 rounded-lg bg-[#01696f] px-3 text-xs font-medium text-[#FDFBF6]">Search</button>
+            </form>
+          )}
 
           <div className="flex items-center gap-2 no-print">
             <button

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { safeJson } from './lib/fetchJson.ts';
+import { listingToClinic } from './lib/listingToClinic.ts';
 import { AlertTriangle, Menu, X } from 'lucide-react';
 import HealthieLogo from './components/HealthieLogo.tsx';
 import { INITIAL_CLINICS } from './data/seedClinics.ts';
@@ -71,6 +72,9 @@ const NAV_ITEMS: Array<{ page: PageRoute; label: string }> = [
 export default function App() {
   const [route, setRoute] = useState<RouteState>(() => parseHashRoute(window.location.hash));
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [navSearch, setNavSearch] = useState('');
+  const [fetchedClinic, setFetchedClinic] = useState<Clinic | null>(null);
+  const [detailState, setDetailState] = useState<'idle'|'loading'|'notfound'>('idle');
 
   const [clinics, setClinics] = useState<Clinic[]>(() => {
     const local = loadLocalClinics();
@@ -176,16 +180,31 @@ export default function App() {
     });
   }, []);
 
-  const activeClinic = useMemo(() => {
-    if (route.page !== 'clinic_detail') return null;
-    if (!route.clinicSlug) return clinics[0] || null;
-    return (
-      clinics.find((c) => c.slug === route.clinicSlug) ||
-      clinics.find((c) => c.id === route.clinicSlug) ||
-      clinics[0] ||
-      null
-    );
+  const localClinic = useMemo(() => {
+    if (route.page !== 'clinic_detail' || !route.clinicSlug) return null;
+    return clinics.find((c) => c.slug === route.clinicSlug || c.id === route.clinicSlug) || null;
   }, [route, clinics]);
+
+  // Search results carry API listing IDs that are not in the seed list.
+  // Fetch that exact clinic by ID; never fall back to another clinic.
+  useEffect(() => {
+    if (route.page !== 'clinic_detail' || !route.clinicSlug || localClinic) {
+      setFetchedClinic(null); setDetailState('idle'); return;
+    }
+    let active = true; setDetailState('loading');
+    fetch(`/api/v1/clinics/${encodeURIComponent(route.clinicSlug)}`)
+      .then((res) => (res.ok ? safeJson(res) : null))
+      .then((data) => {
+        if (!active) return;
+        const row = data?.clinic || data;
+        if (row && row.id) { setFetchedClinic(listingToClinic(row)); setDetailState('idle'); }
+        else { setFetchedClinic(null); setDetailState('notfound'); }
+      })
+      .catch(() => { if (active) setDetailState('notfound'); });
+    return () => { active = false; };
+  }, [route.page, route.clinicSlug, localClinic]);
+
+  const activeClinic = localClinic || fetchedClinic;
 
   const nearbyClinics = useMemo(() => {
     if (!activeClinic) return [];
@@ -240,6 +259,17 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <form
+              className="hidden sm:flex items-center gap-1"
+              onSubmit={(e) => { e.preventDefault(); navigate('clinics', { zip: navSearch.trim() }); }}
+            >
+              <input
+                value={navSearch} onChange={(e) => setNavSearch(e.target.value)}
+                placeholder="Search ZIP or clinic" aria-label="Search ZIP or clinic"
+                className="h-10 w-36 lg:w-44 rounded-lg border border-[#E2DACB] bg-[#FDFBF6] px-3 text-sm"
+              />
+              <button type="submit" className="h-10 rounded-lg border border-[#01696f] px-3 text-xs font-medium text-[#01696f]">Search</button>
+            </form>
             <button
               type="button"
               onClick={() => navigate('clinics')}
@@ -331,12 +361,24 @@ export default function App() {
             clinic={activeClinic}
             nearbyClinics={nearbyClinics}
             isSaved={savedIds.includes(activeClinic.id)}
-            onBack={() => navigate('clinics')}
+            onBack={() => navigate('clinics', { zip: activeClinic.zip })}
+            onSearch={(q) => navigate('clinics', { zip: q })}
             onOpenClinic={(c) => navigate('clinic_detail', { clinicSlug: c.slug })}
             onToggleSave={handleToggleSave}
             onOpenCharityCare={() => navigate('charity_care')}
             onReportSubmitted={handleReportSubmitted}
           />
+        )}
+
+        {route.page === 'clinic_detail' && !activeClinic && (
+          <div className="mx-auto max-w-3xl px-6 py-16 text-center">
+            <h1 className="text-2xl font-semibold">{detailState === 'loading' ? 'Loading clinic…' : 'Clinic not found'}</h1>
+            <p className="mt-2 text-sm text-[#52605A]">Search by ZIP or clinic name to find care near you.</p>
+            <form className="mt-6 flex justify-center gap-2" onSubmit={(e) => { e.preventDefault(); navigate('clinics', { zip: navSearch.trim() }); }}>
+              <input value={navSearch} onChange={(e) => setNavSearch(e.target.value)} placeholder="ZIP or clinic name" aria-label="ZIP or clinic name" className="h-11 w-64 rounded-lg border border-[#E2DACB] bg-[#FDFBF6] px-3" />
+              <button type="submit" className="h-11 rounded-lg bg-[#01696f] px-4 text-sm font-medium text-[#FDFBF6]">Search clinics</button>
+            </form>
+          </div>
         )}
 
         {route.page === 'charity_care' && <CharityCarePage />}
