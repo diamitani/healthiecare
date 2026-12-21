@@ -1,0 +1,22 @@
+flowchart TD
+  U[User EN/ES chat] --> PAL[PAL intake extraction]
+  PAL --> RF{Red-flag screen}
+  RF -->|emergency| E911[911 / 988 / urgent care route]
+  RF -->|safe| Q[Clarifying loop max 3]
+  Q --> HS[Hybrid search: pgvector semantic + FTS + structured filters]
+  HS --> DB[(Master Supabase healthie schema<br/>clinics, directory_sources, org_profiles<br/>clinic_contacts private, corrections)]
+  Q --> RAG[RAG trusted corpus<br/>CDC NIH MedlinePlus HRSA benefits]
+  Q --> JR[PubMed / Europe PMC journals]
+  Q --> EXA[Exa web search current answers]
+  RAG --> SYN[Cited synthesis + uncertainty]
+  JR --> SYN
+  EXA --> SYN
+  HS --> PLAN[Care plan: clinic, fee at income,<br/>call script, documents, coverage]
+  SYN --> PLAN
+  PLAN --> U
+  PLAN --> FB[Feedback: wrong price, unanswered<br/>to verification queue]
+  API[REST API v1 + MCP tools] --> HS
+  API --> SYN
+  GW[Vercel AI SDK + Gateway<br/>model routing, cost caps] --> PAL
+  GW --> SYN
+  AUTH[platform_key=healthie auth tag<br/>RLS, api_keys, usage] --> DB
