@@ -1,0 +1,44 @@
+# Move into .github/workflows/ (GitHub App lacks workflows permission;
+# Patrick tap). Secrets by name: SUPABASE_ACCESS_TOKEN, EXA_API_KEY.
+name: Healthie directories + enrichment
+on:
+  schedule:
+    - cron: "41 11 * * 1"   # weekly Mon: directories refresh
+    - cron: "53 12 * * 2"   # weekly Tue: email enrichment batch
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: healthie-directories
+  cancel-in-progress: false
+jobs:
+  directories:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Ingest directories (idempotent upserts)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          for s in ryan_white title_x dental_schools_ipeds; do
+            python3 scripts/directories/$s.py
+          done
+      - name: Email enrichment batch (Exa, own-site only, no sends)
+        if: github.event.schedule == '53 12 * * 2'
+        env:
+          EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          python3 scripts/enrich-emails-exa.py --limit 100 \
+            --sql-out /tmp/contacts.sql
+          # contacts SQL is private; loaded via Management API in-script
+          # when SUPABASE_ACCESS_TOKEN is present in future revision.
+      - name: Commit data changes
+        run: |
+          git config user.name "healthie-bot"
+          git config user.email "bot@healthie.local"
+          git add data/directories data/directories-registry.json
+          git diff --cached --quiet || git commit -m "data: directory refresh"
+          git push
