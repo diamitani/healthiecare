@@ -136,7 +136,7 @@ function callTool(name: string, args: Record<string, unknown>) {
 
 export function healthieApiRouter() {
   const r = express.Router();
-  r.use(['/api/v1', '/mcp'], rateLimit);
+  r.use(['/api/v1', '/mcp', '/api/mcp'], rateLimit);
 
   r.get('/api/v1/clinics', (req, res) => res.json(doSearch(req.query)));
   r.get('/api/v1/clinics/:id', (req, res) => {
@@ -159,7 +159,7 @@ export function healthieApiRouter() {
   });
 
   // MCP streamable HTTP (JSON-RPC 2.0, single-response mode)
-  r.post('/mcp', (req, res) => {
+  r.post(['/mcp', '/api/mcp'], (req, res) => {
     const { id, method, params } = req.body || {};
     const reply = (result: unknown) =>
       res.json({ jsonrpc: '2.0', id: id ?? null, result });
@@ -179,7 +179,7 @@ export function healthieApiRouter() {
     return res.json({ jsonrpc: '2.0', id: id ?? null,
       error: { code: -32601, message: `method not found: ${method}` } });
   });
-  r.get('/mcp', (_req, res) => res.json({
+  r.get(['/mcp', '/api/mcp'], (_req, res) => res.json({
     name: 'healthie', transport: 'streamable-http',
     tools: MCP_TOOLS.map(t => t.name),
     note: 'POST JSON-RPC initialize, tools/list, tools/call.' }));
