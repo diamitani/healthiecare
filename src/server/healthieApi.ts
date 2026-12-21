@@ -8,6 +8,7 @@
  * estimates are not quotes, call to confirm.
  * Raw contact emails are NEVER exposed here; only contact_route_exists.
  */
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
@@ -56,6 +57,16 @@ function parseCsv(text: string): Record<string, string>[] {
     Object.fromEntries(head.map((h, i) => [h.replace(/^\uFEFF/, ''), r[i] ?? ''])));
 }
 
+function stableHash(parts: string[]): string {
+  return crypto.createHash('sha256').update(parts.join('|').toLowerCase()).digest('hex').slice(0, 10);
+}
+function dedupeServices(raw: string): string[] {
+  const seen = new Set<string>(); const out: string[] = [];
+  for (const s of raw.split(';').map(x => x.trim()).filter(Boolean)) {
+    const k = s.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(s); }
+  }
+  return out;
+}
 function startingFee(schedule: string): number | null {
   const m = [...(schedule || '').matchAll(/\$(\d+(?:\.\d+)?)/g)]
     .map(x => parseFloat(x[1]));
@@ -79,16 +90,17 @@ export function loadListings(): Listing[] {
   for (const r of baseRows) {
     const schedule = r['Sliding schedule (as posted)'] || '';
     out.push({
-      id: `hrsa:${(r['Clinic site'] || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${(r['ZIP'] || '').slice(0, 5)}`,
+      id: `hrsa:${(r['Clinic site'] || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${(r['ZIP'] || '').slice(0, 5)}-${stableHash([r['Clinic site']||'', r['Address']||'', r['City']||'', r['ZIP']||'', r['Phone']||''])}`,
       name: r['Clinic site'] || '', organization: r['Organization'] || '',
       address: r['Address'] || '', city: r['City'] || '',
       state: r['State'] || '', zip: (r['ZIP'] || '').slice(0, 5),
       phone: r['Phone'] || '', website: r['Website'] || '',
       sourceDirectory: 'hrsa-health-centers',
       verificationStatus: r['Healthie verification status'] || 'unverified',
-      services: [r['Healthie verified services (organization-level)'],
-                 r['UDS-reported services (organization-level)']]
-        .filter(Boolean).join(';').split(';').map(s => s.trim()).filter(Boolean),
+      // Verified org services supersede stale UDS lines (e.g. Tapestry no
+      // longer offers dental per its own site, checked 2026-12-20).
+      services: dedupeServices(r['Healthie verified services (organization-level)']
+        || r['UDS-reported services (organization-level)'] || ''),
       slidingSchedule: schedule, startingFeeUsd: startingFee(schedule),
       eligibility: 'Sliding scale by income; no one denied for inability to pay at FQHCs',
       sourceUrl: r['Source(s)'] || 'https://data.hrsa.gov/data/download',
@@ -104,14 +116,14 @@ export function loadListings(): Listing[] {
       for (const r of parseCsv(fs.readFileSync(path.join(dirDir, f), 'utf8'))) {
         if (r['dedupe_of']) continue; // net-new only in unified search
         out.push({
-          id: `${r['source_directory']}:${r['source_key'].slice(0, 16)}`,
+          id: `${r['source_directory']}:${stableHash([r['source_key']||'', r['name']||'', r['address']||'', r['zip']||''])}${(r['source_key']||'').slice(0, 8)}`,
           name: r['name'] || '', organization: r['organization'] || '',
           address: r['address'] || '', city: r['city'] || '',
           state: r['state'] || '', zip: r['zip'] || '',
           phone: r['phone'] || '', website: r['website'] || '',
           sourceDirectory: r['source_directory'] || '',
           verificationStatus: 'directory-listing',
-          services: (r['services'] || '').split(';').filter(Boolean),
+          services: dedupeServices(r['services'] || ''),
           slidingSchedule: r['fee_note'] || '',
           startingFeeUsd: startingFee(r['fee_note'] || ''),
           eligibility: r['eligibility'] || '',
@@ -121,6 +133,13 @@ export function loadListings(): Listing[] {
         });
       }
     }
+  }
+  // Source files contain exact duplicate rows (same name/address/phone);
+  // suffix occurrences so every listing ID is unique and detail lookup exact.
+  const seen = new Map<string, number>();
+  for (const r of out) {
+    const n = (seen.get(r.id) || 0) + 1; seen.set(r.id, n);
+    if (n > 1) r.id = `${r.id}-${n}`;
   }
   cache = out;
   return out;
@@ -169,7 +188,12 @@ export function searchClinics(p: SearchParams) {
 }
 
 export function getClinic(id: string) {
-  return loadListings().find(r => r.id === id) || null;
+  const rows = loadListings();
+  const exact = rows.find(r => r.id === id);
+  if (exact) return exact;
+  // Legacy pre-hash IDs: resolve only when unambiguous, never guess a clinic.
+  const legacy = rows.filter(r => r.id.startsWith(id + '-'));
+  return legacy.length === 1 ? legacy[0] : null;
 }
 
 // 2026 HHS poverty guidelines, 48 states + DC.

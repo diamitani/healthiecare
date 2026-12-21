@@ -1,0 +1,27 @@
+import type { Clinic } from '../types/healthie.ts';
+// Maps an /api/v1 listing to the UI Clinic shape. Used by search results
+// and by clinic detail fetch so a clicked result opens that exact clinic.
+export function listingToClinic(r: any): Clinic {
+  const hours = {open:'',close:''};
+  return {
+    id: r.id, slug: r.id, name: r.name,
+    clinicType: 'fqhc', costType: 'sliding_scale',
+    address: r.address, city: r.city, state: r.state, zip: r.zip,
+    lat: 0, lng: 0, phone: r.phone, website: r.website,
+    slidingScaleMaxFpl: 200,
+    feeSummary: r.slidingSchedule || r.eligibility || 'Sliding scale; call to confirm fee.',
+    feeSchedule: r.verificationStatus === 'verified-price' ? {
+      scheduleYear: '', checkedDate: r.checkedDate || '', sourceUrl: r.sourceUrl || '',
+      tiers: [{ service: 'Posted schedule', incomeBand: r.slidingSchedule || '', postedFeeUsd: r.startingFeeUsd }],
+    } : undefined,
+    acceptsUninsured: true, walkIn: false,
+    services: [...new Set((r.services?.length ? r.services : ['Primary Care']) as string[])],
+    languages: [], docsRequired: 'Photo ID and proof of income if available.',
+    hours: { mon:hours,tue:hours,wed:hours,thu:hours,fri:hours,
+      sat:{open:'',close:'',closed:true}, sun:{open:'',close:'',closed:true}, notes:'Call for hours' },
+    sourceName: r.sourceDirectory, sourceUrl: r.sourceUrl,
+    sourceDirectory: r.sourceDirectory, eligibilityNote: r.eligibility,
+    contactRouteExists: r.contactRouteExists,
+    lastVerifiedAt: r.checkedDate || '',
+  } as Clinic;
+}
