@@ -6,3 +6,4 @@ coverage/
 *.log
 .env*
 !.env.example
+data/healthie-all-18225-sites.csv
