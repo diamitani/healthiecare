@@ -16,6 +16,7 @@ import CharityCarePage from './pages/CharityCarePage.tsx';
 import ClinicDetailPage from './pages/ClinicDetailPage.tsx';
 import ClinicsPage from './pages/ClinicsPage.tsx';
 import CompanionV2Page from './pages/CompanionV2Page.tsx';
+import GuideAgentPage from './pages/GuideAgentPage.tsx';
 import HomePage, { type PageRoute } from './pages/HomePage.tsx';
 import InsuranceMarketplacePage from './pages/InsuranceMarketplacePage.tsx';
 import StateGuidePage from './pages/StateGuidePage.tsx';
@@ -41,6 +42,7 @@ function parseHashRoute(hash: string): RouteState {
   if (clean === 'insurance') return { page: 'insurance' };
   if (clean === 'states') return { page: 'states' };
   if (clean === 'v2-companion') return { page: 'companion' };
+  if (clean === 'guide') return { page: 'guide' };
   return { page: 'home' };
 }
 
@@ -58,6 +60,8 @@ function toHash(route: RouteState): string {
       return '#/states';
     case 'companion':
       return '#/v2-companion';
+    case 'guide':
+      return '#/guide';
     case 'home':
     default:
       return '#/home';
@@ -70,6 +74,7 @@ const NAV_ITEMS: Array<{ page: PageRoute; label: string }> = [
   { page: 'insurance', label: 'Insurance' },
   { page: 'states', label: 'State Guide' },
   { page: 'companion', label: 'V2 Companion' },
+  { page: 'guide', label: 'Guide (Preview)' },
 ];
 
 export default function App() {
@@ -366,6 +371,7 @@ export default function App() {
           />
         )}
 
+        {route.page === 'guide' && <GuideAgentPage />}
         {route.page === 'companion' && (
           <CompanionV2Page
             onOpenClinics={() => navigate('clinics')}

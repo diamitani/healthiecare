@@ -30,6 +30,7 @@ import {
 } from './src/server/store.ts';
 import { STATE_BY_CODE } from './src/data/usStates.ts';
 import { healthieApiRouter } from './src/server/apiRoutes.ts';
+import { registerAgentRoutes } from './src/server/agent/index.ts';
 import type { ClinicReport, MatchRequestPayload, MatchResponse } from './src/types/healthie.ts';
 
 async function startServer() {
@@ -452,6 +453,8 @@ async function startServer() {
       res.status(500).json({ error: 'Unable to export master clinic spreadsheet.' });
     }
   });
+
+  registerAgentRoutes(app);
 
   // Serve Vite dev middleware in development, or static dist/ in production
   if (process.env.NODE_ENV !== 'production') {
