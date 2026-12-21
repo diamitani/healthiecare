@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { safeJson } from '../lib/fetchJson.ts';
 import { AlertTriangle, Send } from 'lucide-react';
 
 interface GuideResult {
@@ -21,7 +22,7 @@ export default function GuideAgentPage() {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ message: input, known }),
       });
-      const data = await res.json();
+      const data: any = (await safeJson(res)) || {};
       if (!res.ok) throw new Error(data.error || 'Guide unavailable');
       setResult(data);
       if (data.intake) setKnown(data.intake);

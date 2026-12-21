@@ -11,6 +11,7 @@ import {
 import { isClinicOpenNow } from '../lib/eligibility.ts';
 import type { Clinic } from '../types/healthie.ts';
 import { fmtCount, useDirectoryStats } from '../lib/useDirectoryStats.ts';
+import { safeJson } from '../lib/fetchJson.ts';
 
 const HERO_IMG = '/src/assets/images/hero_chicago_clinic_architecture_1797828292207.jpg';
 const CONSULT_IMG = '/src/assets/images/care_navigation_consultation_1797828292604.jpg';
@@ -22,9 +23,7 @@ export type PageRoute =
   | 'clinic_detail'
   | 'charity_care'
   | 'insurance'
-  | 'states'
-  | 'companion'
-  | 'guide';
+  | 'states';
 
 interface HomePageProps {
   clinics: Clinic[];
@@ -51,10 +50,6 @@ const HOME_FAQS = [
     a: 'Free Clinics provide $0 care for uninsured neighbors meeting income limits (typically up to 200%–250% FPL). Federally Qualified Health Centers (FQHCs) offer sliding-scale fees based on family size and income—often $0–$25—and never turn patients away for inability to pay. Nonprofit and university hospitals offer 501(r) Charity Care that can forgive 50%–100% of emergency and inpatient bills.',
   },
   {
-    q: 'How does the upcoming V2 Document Companion fit in?',
-    a: 'Healthie V2 is an upcoming plain-English reading companion designed to semantically read your bills, lab reports, or denial letters, explain what is going on in everyday language, outline financial benefit routes, and help you write clear notes to send or bring to your provider ahead of a visit.',
-  },
-  {
     q: 'How are clinic hours and eligibility rules kept up to date?',
     a: 'Every listing displays its Last Verified date and source attribution (HRSA, Illinois Free Clinic Association, or hospital policy), plus a one-click Report Update button so clinics and neighbors can flag changes immediately.',
   },
@@ -68,6 +63,20 @@ export default function HomePage({
 }: HomePageProps) {
   const [heroZip, setHeroZip] = useState('60607');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [waitlist, setWaitlist] = useState({ name: '', email: '', phone: '', interest: 'Finding affordable care', consent: false });
+  const [waitlistState, setWaitlistState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
+  const submitWaitlist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!waitlist.consent || !waitlist.email.includes('@')) { setWaitlistState('error'); return; }
+    setWaitlistState('sending');
+    try {
+      const res = await fetch('/api/v1/corrections', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clinicName: 'Healthie waitlist', kind: 'waitlist', contactEmail: waitlist.email,
+          details: `Waitlist signup. Name: ${waitlist.name || 'not given'}. Phone: ${waitlist.phone || 'not given'}. Interest: ${waitlist.interest}. Consent: yes. No health information collected.` }) });
+      const data: any = await safeJson(res);
+      setWaitlistState(res.ok && data?.queued ? 'done' : 'error');
+    } catch { setWaitlistState('error'); }
+  };
   const [imgErr, setImgErr] = useState<Record<string, boolean>>({});
   const stats = useDirectoryStats();
   const totalListings = stats?.totalListings;
@@ -399,43 +408,29 @@ export default function HomePage({
         </div>
       </section>
 
-      {/* Clear Editorial Preview of Healthie V2 Document Companion */}
+      {/* Waitlist */}
       <section className="border-b border-[#E2DACB] bg-[#FDFBF6] py-20 lg:py-24">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
-          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-7">
-              <p className="text-xs font-medium text-[#01696f]">Coming in Healthie V2</p>
-              <h2 className="mt-2 font-editorial text-4xl font-medium text-[#1B2420] sm:text-5xl">
-                A plain-English reading companion for your medical docs.
-              </h2>
-              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#52605A]">
-                Medical bills, EOBs, lab panels, and clinic notes are written in dense jargon. Our upcoming V2 Document Companion will semantically read your own documents, explain what is actually happening in calm layman&apos;s terms, highlight benefit or charity-care routes you may qualify for, and help you draft clear letters and question sheets to send or bring to your provider ahead of your visit.
-              </p>
-              <div className="mt-6">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('companion')}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#01696f] px-5 py-2.5 text-sm font-medium text-[#FDFBF6] transition-colors hover:bg-[#015156]"
-                >
-                  See How V2 Companion Works
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
+          <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
+            <div className="lg:col-span-6">
+              <p className="text-xs font-medium text-[#01696f]">Healthie updates</p>
+              <h2 className="mt-2 font-editorial text-4xl font-medium text-[#1B2420] sm:text-5xl">Get notified as Healthie grows.</h2>
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#52605A]">Join the waitlist for new verified clinics, price updates, and new tools. No health information, ever. Just contact details you choose to share.</p>
             </div>
-
-            <div className="rounded-xl border border-[#E2DACB] bg-[#F5F1E7]/70 p-6 lg:col-span-5">
-              <p className="text-xs font-semibold text-[#1B2420]">What the V2 Agent Helps With</p>
-              <ul className="mt-4 divide-y divide-[#E2DACB] text-sm text-[#52605A]">
-                <li className="py-3">
-                  <strong className="text-[#1B2420]">Plain-English translation:</strong> Turns confusing EOBs, lab results, and itemized bills into everyday language.
-                </li>
-                <li className="py-3">
-                  <strong className="text-[#1B2420]">Benefit &amp; relief routes:</strong> Flags sliding-scale eligibility, 501(r) charity care, and billing errors to ask about.
-                </li>
-                <li className="py-3">
-                  <strong className="text-[#1B2420]">Provider-ready drafts:</strong> Writes calm pre-visit summaries, appointment questions, and charity-care cover letters you can bring or send.
-                </li>
-              </ul>
+            <div className="rounded-xl border border-[#E2DACB] bg-[#F5F1E7]/70 p-6 lg:col-span-6">
+              {waitlistState === 'done' ? (
+                <p className="text-sm font-medium text-[#1B2420]">You are on the list. We will only email Healthie updates.</p>
+              ) : (
+                <form onSubmit={submitWaitlist} className="grid gap-3">
+                  <label className="text-xs font-medium text-[#1B2420]">Name<input value={waitlist.name} onChange={(e) => setWaitlist({ ...waitlist, name: e.target.value })} className="mt-1 w-full rounded-lg border border-[#E2DACB] bg-white px-3 py-2.5 text-sm" autoComplete="name" /></label>
+                  <label className="text-xs font-medium text-[#1B2420]">Email<input required type="email" value={waitlist.email} onChange={(e) => setWaitlist({ ...waitlist, email: e.target.value })} className="mt-1 w-full rounded-lg border border-[#E2DACB] bg-white px-3 py-2.5 text-sm" autoComplete="email" /></label>
+                  <label className="text-xs font-medium text-[#1B2420]">Phone (optional)<input type="tel" value={waitlist.phone} onChange={(e) => setWaitlist({ ...waitlist, phone: e.target.value })} className="mt-1 w-full rounded-lg border border-[#E2DACB] bg-white px-3 py-2.5 text-sm" autoComplete="tel" /></label>
+                  <label className="text-xs font-medium text-[#1B2420]">I am interested in<select value={waitlist.interest} onChange={(e) => setWaitlist({ ...waitlist, interest: e.target.value })} className="mt-1 w-full rounded-lg border border-[#E2DACB] bg-white px-3 py-2.5 text-sm"><option>Finding affordable care</option><option>Listing my clinic or practice</option><option>Partnering with Healthie</option><option>API / data access</option></select></label>
+                  <label className="flex items-start gap-2 text-xs text-[#52605A]"><input required type="checkbox" checked={waitlist.consent} onChange={(e) => setWaitlist({ ...waitlist, consent: e.target.checked })} className="mt-0.5" />I agree to receive Healthie updates by email. No health information is collected.</label>
+                  {waitlistState === 'error' && <p className="text-xs text-red-700">Something went wrong. Check your email and consent, then try again.</p>}
+                  <button type="submit" disabled={waitlistState === 'sending'} className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#01696f] px-5 py-2.5 text-sm font-medium text-[#FDFBF6] disabled:opacity-60">{waitlistState === 'sending' ? 'Joining...' : 'Join the waitlist'}</button>
+                </form>
+              )}
             </div>
           </div>
         </div>
