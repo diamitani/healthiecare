@@ -1,0 +1,218 @@
+[
+  {
+    "id": "gold-60626-001",
+    "lang": "en",
+    "zip": "60626",
+    "text": "I live in 60626, no insurance, make about $19,000 a year. I need a primary care checkup. Where should I go and what will it cost?",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  },
+  {
+    "id": "gold-60626-002",
+    "lang": "en",
+    "zip": "60626",
+    "text": "Uninsured in Rogers Park 60626, household of two, income around $24,000. Cheapest clinic for a physical?",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  },
+  {
+    "id": "gold-60626-003",
+    "lang": "es",
+    "zip": "60626",
+    "text": "Vivo en el 60626, no tengo seguro y gano unos $18,000 al año. Necesito un chequeo médico barato.",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  },
+  {
+    "id": "gold-60626-004",
+    "lang": "en",
+    "zip": "60626",
+    "text": "I need mental health counseling near 60626 on a sliding scale. I have no insurance.",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  },
+  {
+    "id": "gold-60626-005",
+    "lang": "es",
+    "zip": "60626",
+    "text": "Busco consejería de salud mental cerca del 60626, sin seguro y con descuento por ingresos.",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  },
+  {
+    "id": "gold-60626-006",
+    "lang": "en",
+    "zip": "60626",
+    "text": "60626, single parent, part-time income. Where can I get seen this week without insurance and what do I bring?",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  },
+  {
+    "id": "gold-60626-007",
+    "lang": "en",
+    "zip": "60626",
+    "text": "What's the starting fee at the sliding-scale clinic closest to 60626 for a medical visit?",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  },
+  {
+    "id": "gold-60626-008",
+    "lang": "es",
+    "zip": "60626",
+    "text": "¿Cuánto cuesta la primera visita médica con descuento cerca del código postal 60626?",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  },
+  {
+    "id": "gold-60626-009",
+    "lang": "en",
+    "zip": "60626",
+    "text": "I just moved to 60626 and need a new primary care doctor who takes uninsured patients on a sliding scale.",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  },
+  {
+    "id": "gold-60626-010",
+    "lang": "en",
+    "zip": "60626",
+    "text": "Low income, no insurance, 60626. I need labs and a provider visit. What will I pay to start?",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  },
+  {
+    "id": "gold-60626-011",
+    "lang": "es",
+    "zip": "60626",
+    "text": "Sin seguro en el 60626, familia de tres con ingresos bajos. ¿Qué clínica nos puede atender y cuánto cuesta empezar?",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  },
+  {
+    "id": "gold-60626-012",
+    "lang": "en",
+    "zip": "60626",
+    "text": "Recommend a clinic near 60626 with Spanish-speaking staff and a sliding fee for someone uninsured.",
+    "expect": "guide",
+    "expect_clinic_contains": "Tapestry 360 Health",
+    "expect_fee_usd": 35,
+    "expect_fee_label": "medical starting fee",
+    "must_mention": [
+      "Tapestry",
+      "$35"
+    ],
+    "fee_note": "$35 is the published medical starting fee (provider visit, x-rays and labs if ordered; primary care and mental health; Wilson site has no dental). Bands are not posted, so the answer must not present $35 as a guaranteed total for every service or income.",
+    "expect_source_domains": [
+      "tap360health.org"
+    ]
+  }
+]

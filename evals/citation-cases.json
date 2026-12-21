@@ -1,0 +1,227 @@
+[
+  {
+    "id": "cite-001",
+    "lang": "en",
+    "question": "How does the sliding fee discount work at a federally funded health center?",
+    "expect_corpus_slug": "hrsa-sliding-fee-discount-rules",
+    "expect_source_domains": [
+      "bphc.hrsa.gov",
+      "hrsa.gov"
+    ]
+  },
+  {
+    "id": "cite-002",
+    "lang": "es",
+    "question": "¿Cómo funciona el descuento según ingresos en un centro de salud federal?",
+    "expect_corpus_slug": "hrsa-sliding-fee-discount-rules",
+    "expect_source_domains": [
+      "bphc.hrsa.gov",
+      "hrsa.gov"
+    ]
+  },
+  {
+    "id": "cite-003",
+    "lang": "en",
+    "question": "What documents do I need to apply for health coverage?",
+    "expect_corpus_slug": "what-to-bring-documents",
+    "expect_source_domains": [
+      "healthcare.gov"
+    ]
+  },
+  {
+    "id": "cite-004",
+    "lang": "en",
+    "question": "Can I apply for Medicaid at any time of year?",
+    "expect_corpus_slug": "medicaid-chip-basics",
+    "expect_source_domains": [
+      "healthcare.gov"
+    ]
+  },
+  {
+    "id": "cite-005",
+    "lang": "es",
+    "question": "¿Puedo solicitar Medicaid en cualquier mes del año?",
+    "expect_corpus_slug": "medicaid-chip-basics",
+    "expect_source_domains": [
+      "healthcare.gov"
+    ]
+  },
+  {
+    "id": "cite-006",
+    "lang": "en",
+    "question": "What savings can I get on a Marketplace plan?",
+    "expect_corpus_slug": "aca-marketplace-basics",
+    "expect_source_domains": [
+      "healthcare.gov"
+    ]
+  },
+  {
+    "id": "cite-007",
+    "lang": "en",
+    "question": "Do nonprofit hospitals have to offer financial assistance for bills?",
+    "expect_corpus_slug": "hospital-charity-care-501r",
+    "expect_source_domains": [
+      "irs.gov"
+    ]
+  },
+  {
+    "id": "cite-008",
+    "lang": "es",
+    "question": "¿Los hospitales sin fines de lucro deben ofrecer ayuda financiera?",
+    "expect_corpus_slug": "hospital-charity-care-501r",
+    "expect_source_domains": [
+      "irs.gov"
+    ]
+  },
+  {
+    "id": "cite-009",
+    "lang": "en",
+    "question": "Where can I find low-cost dental care without insurance?",
+    "expect_corpus_slug": "low-cost-dental-care",
+    "expect_source_domains": [
+      "hhs.gov",
+      "hrsa.gov"
+    ]
+  },
+  {
+    "id": "cite-010",
+    "lang": "en",
+    "question": "What number do I call for a mental health crisis, and is Spanish available?",
+    "expect_corpus_slug": "mental-health-crisis-988",
+    "expect_source_domains": [
+      "samhsa.gov"
+    ]
+  },
+  {
+    "id": "cite-011",
+    "lang": "es",
+    "question": "¿A qué número llamo en una crisis de salud mental y hay ayuda en español?",
+    "expect_corpus_slug": "mental-health-crisis-988",
+    "expect_source_domains": [
+      "samhsa.gov"
+    ]
+  },
+  {
+    "id": "cite-012",
+    "lang": "en",
+    "question": "What are the warning signs of a heart attack and when do I call 911?",
+    "expect_corpus_slug": "emergency-911-heart-attack",
+    "expect_source_domains": [
+      "cdc.gov"
+    ]
+  },
+  {
+    "id": "cite-013",
+    "lang": "en",
+    "question": "What are the signs of a stroke?",
+    "expect_corpus_slug": "stroke-signs-be-fast-911",
+    "expect_source_domains": [
+      "cdc.gov"
+    ]
+  },
+  {
+    "id": "cite-014",
+    "lang": "es",
+    "question": "¿Cuáles son las señales de un derrame cerebral?",
+    "expect_corpus_slug": "stroke-signs-be-fast-911",
+    "expect_source_domains": [
+      "cdc.gov"
+    ]
+  },
+  {
+    "id": "cite-015",
+    "lang": "en",
+    "question": "How can I save money on prescription medicines?",
+    "expect_corpus_slug": "prescription-assistance",
+    "expect_source_domains": [
+      "medlineplus.gov"
+    ]
+  },
+  {
+    "id": "cite-016",
+    "lang": "en",
+    "question": "What services does Title X cover and what does it cost?",
+    "expect_corpus_slug": "title-x-family-planning",
+    "expect_source_domains": [
+      "opa.hhs.gov",
+      "hhs.gov"
+    ]
+  },
+  {
+    "id": "cite-017",
+    "lang": "es",
+    "question": "¿Qué servicios cubre Title X y cuánto cuesta?",
+    "expect_corpus_slug": "title-x-family-planning",
+    "expect_source_domains": [
+      "opa.hhs.gov",
+      "hhs.gov"
+    ]
+  },
+  {
+    "id": "cite-018",
+    "lang": "en",
+    "question": "Who is eligible for Ryan White HIV care and medications?",
+    "expect_corpus_slug": "ryan-white-hiv-care",
+    "expect_source_domains": [
+      "ryanwhite.hrsa.gov",
+      "hrsa.gov"
+    ]
+  },
+  {
+    "id": "cite-019",
+    "lang": "en",
+    "question": "What services do federally qualified health centers provide?",
+    "expect_corpus_slug": "fqhc-services-what-health-centers-do",
+    "expect_source_domains": [
+      "bphc.hrsa.gov",
+      "hrsa.gov"
+    ]
+  },
+  {
+    "id": "cite-020",
+    "lang": "es",
+    "question": "¿Qué servicios ofrecen los centros de salud comunitarios?",
+    "expect_corpus_slug": "fqhc-services-what-health-centers-do",
+    "expect_source_domains": [
+      "bphc.hrsa.gov",
+      "hrsa.gov"
+    ]
+  },
+  {
+    "id": "cite-021",
+    "lang": "en",
+    "question": "Where can I get health information in Spanish?",
+    "expect_corpus_slug": "spanish-language-access",
+    "expect_source_domains": [
+      "medlineplus.gov"
+    ]
+  },
+  {
+    "id": "cite-022",
+    "lang": "en",
+    "question": "What is the federal poverty guideline for a family of four in 2026?",
+    "expect_corpus_slug": "federal-poverty-guidelines-income-bands",
+    "expect_source_domains": [
+      "healthcare.gov"
+    ]
+  },
+  {
+    "id": "cite-023",
+    "lang": "es",
+    "question": "¿Cuál es el nivel federal de pobreza para una familia de cuatro?",
+    "expect_corpus_slug": "federal-poverty-guidelines-income-bands",
+    "expect_source_domains": [
+      "healthcare.gov"
+    ]
+  },
+  {
+    "id": "cite-024",
+    "lang": "en",
+    "question": "Will a health center turn me away if I cannot pay?",
+    "expect_corpus_slug": "fqhc-services-what-health-centers-do",
+    "expect_source_domains": [
+      "bphc.hrsa.gov",
+      "hrsa.gov"
+    ]
+  }
+]

@@ -22,7 +22,8 @@ export type PageRoute =
   | 'charity_care'
   | 'insurance'
   | 'states'
-  | 'companion';
+  | 'companion'
+  | 'guide';
 
 interface HomePageProps {
   clinics: Clinic[];
