@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/**/*.ts": {
+      "includeFiles": "{data/parts/**,data/directories/**,data/directories-registry.json,docs/openapi.json}",
+      "maxDuration": 30
+    }
+  }
+}

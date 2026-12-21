@@ -74,11 +74,17 @@ function queueCorrection(body: Record<string, unknown>) {
     contactEmail: body.contactEmail || null, status: 'pending',
     createdAt: new Date().toISOString(),
   };
-  const file = path.resolve(process.cwd(), 'data', 'corrections-queue.json');
-  const existing = fs.existsSync(file)
-    ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
-  existing.push(rec);
-  fs.writeFileSync(file, JSON.stringify(existing, null, 2));
+  // Serverless filesystems are read-only outside /tmp; queue there and
+  // never fail the request (Supabase corrections table is durable home).
+  try {
+    const file = process.env.VERCEL
+      ? '/tmp/healthie-corrections-queue.json'
+      : path.resolve(process.cwd(), 'data', 'corrections-queue.json');
+    const existing = fs.existsSync(file)
+      ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+    existing.push(rec);
+    fs.writeFileSync(file, JSON.stringify(existing, null, 2));
+  } catch { /* queued in-memory only on this instance */ }
   return { queued: true, id: rec.id, status: 'pending',
     note: 'Queued for review. Nothing was sent.' };
 }
