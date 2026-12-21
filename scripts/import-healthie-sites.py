@@ -85,8 +85,20 @@ def slugify(text: str) -> str:
 
 
 def load_rows(csv_path: Path):
-    with open(csv_path, encoding="utf-8-sig", newline="") as f:
-        raw = list(csv.DictReader(f))
+    # Repo stores the CSV split in data/parts/ (push size limits); a single
+    # assembled file also works. Parts each carry the header row.
+    if csv_path.is_dir():
+        files = sorted(csv_path.glob("healthie-sites-*.csv"))
+    elif csv_path.exists():
+        files = [csv_path]
+    else:
+        files = sorted((REPO / "data" / "parts").glob("healthie-sites-*.csv"))
+    if not files:
+        raise SystemExit(f"No CSV found at {csv_path} or data/parts/")
+    raw = []
+    for part in files:
+        with open(part, encoding="utf-8-sig", newline="") as f:
+            raw.extend(csv.DictReader(f))
     headers = list(raw[0].keys()) if raw else []
     expected = [h for h, _, _ in FIELDS]
     if headers != expected:
