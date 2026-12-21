@@ -22,6 +22,7 @@ import ClinicMap from '../components/ClinicMap.tsx';
 import { US_STATES_AZ } from '../data/usStates.ts';
 import { haversineMiles, isClinicOpenNow, resolveZipCenter } from '../lib/eligibility.ts';
 import type { Clinic, ClinicReport } from '../types/healthie.ts';
+import { fmtCount, useDirectoryStats } from '../lib/useDirectoryStats.ts';
 
 const SERVICE_OPTIONS = [
   'All Services',
@@ -92,6 +93,9 @@ export default function ClinicsPage({
   onReportSubmitted,
   onClinicsDiscovered,
 }: ClinicsPageProps) {
+  const stats = useDirectoryStats();
+  const [serverClinics, setServerClinics] = useState<Clinic[] | null>(null);
+  const [serverTotal, setServerTotal] = useState<number | null>(null);
   const hasInitialZip = Boolean(initialZip.trim());
   const [zipInput, setZipInput] = useState(initialZip.trim());
   const [searchQuery, setSearchQuery] = useState('');
@@ -142,6 +146,50 @@ export default function ClinicsPage({
   const [submitting, setSubmitting] = useState(false);
   const [submitDone, setSubmitDone] = useState(false);
 
+
+  // Directory search over the full 24,059-listing dataset via official API.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const params = new URLSearchParams({ limit: '200' });
+      const zip = zipInput.trim();
+      if (/^\d{5}$/.test(zip)) params.set('zip', zip);
+      else if (zip) params.set('q', zip);
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (stateFilter !== 'ALL') params.set('state', stateFilter);
+      if (directoryFilter !== 'ALL') params.set('source', directoryFilter);
+      if (serviceFilter !== 'All Services') params.set('service', serviceFilter);
+      if (postedFeesOnly) params.set('verifiedPriceOnly', 'true');
+      fetch(`/api/v1/clinics?${params}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d || !Array.isArray(d.results)) return;
+          setServerTotal(d.total);
+          setServerClinics(d.results.map((r: any): Clinic => ({
+            id: r.id, slug: r.id, name: r.name,
+            clinicType: 'fqhc', costType: 'sliding_scale',
+            address: r.address, city: r.city, state: r.state, zip: r.zip,
+            lat: 0, lng: 0, phone: r.phone, website: r.website,
+            slidingScaleMaxFpl: 200,
+            feeSummary: r.slidingSchedule || r.eligibility || 'Sliding scale; call to confirm fee.',
+            feeSchedule: r.verificationStatus === 'verified-price' ? {
+              scheduleYear: '', checkedDate: r.checkedDate || '', sourceUrl: r.sourceUrl || '',
+              tiers: [{ service: 'Posted schedule', incomeBand: r.slidingSchedule || '', postedFeeUsd: r.startingFeeUsd }],
+            } : undefined,
+            acceptsUninsured: true, walkIn: false,
+            services: r.services?.length ? r.services : ['Primary Care'],
+            languages: [], docsRequired: 'Photo ID and proof of income if available.',
+            hours: { mon:{open:'',close:''},tue:{open:'',close:''},wed:{open:'',close:''},thu:{open:'',close:''},fri:{open:'',close:''},sat:{open:'',close:'',closed:true},sun:{open:'',close:'',closed:true}, notes:'Call for hours' },
+            sourceName: r.sourceDirectory, sourceUrl: r.sourceUrl,
+            sourceDirectory: r.sourceDirectory, eligibilityNote: r.eligibility,
+            contactRouteExists: r.contactRouteExists,
+            lastVerifiedAt: r.checkedDate || '',
+          })));
+        })
+        .catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  }, [zipInput, searchQuery, stateFilter, directoryFilter, serviceFilter, postedFeesOnly]);
+
   // Sync discoverState whenever the user filters to a specific state
   useEffect(() => {
     if (stateFilter !== 'ALL') {
@@ -190,7 +238,7 @@ export default function ClinicsPage({
     const now = new Date();
     const q = searchQuery.trim().toLowerCase();
 
-    return clinics
+    return (serverClinics ?? clinics)
       .map((c) => ({
         ...c,
         distanceMiles: searchCenter
@@ -211,7 +259,7 @@ export default function ClinicsPage({
             `${c.name} ${c.city} ${c.state} ${c.zip} ${c.neighborhood || ''} ${c.services.join(' ')} ${c.languages.join(' ')}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
-        if (radiusMiles > 0 && typeof c.distanceMiles === 'number') {
+        if (!serverClinics && radiusMiles > 0 && typeof c.distanceMiles === 'number') {
           if (c.distanceMiles > radiusMiles) return false;
         }
         return true;
@@ -226,6 +274,7 @@ export default function ClinicsPage({
       });
   }, [
     clinics,
+    serverClinics,
     searchCenter,
     stateFilter,
     costFilter,
@@ -444,7 +493,7 @@ export default function ClinicsPage({
           <div className="max-w-2xl">
             <p className="text-xs font-medium text-[#01696f]">
               Nationwide Public Directory ·{' '}
-              <span className="font-mono tabular-nums">{clinics.length}</span> Verified Clinics Across{' '}
+              <span className="font-mono tabular-nums">{fmtCount(stats?.totalListings)}</span> Clinic Listings ({fmtCount(stats?.byVerificationStatus?.['verified-price'])} verified-price) Across{' '}
               <span className="font-mono tabular-nums">{coveredJurisdictionsCount}</span> States &amp; DC
             </p>
             <h1 className="mt-2 font-editorial text-4xl font-medium text-[#1B2420] sm:text-5xl">
@@ -851,7 +900,7 @@ export default function ClinicsPage({
               aria-label="Filter by state"
               className="rounded-lg border border-[#E2DACB] bg-[#FDFBF6] px-3 py-2 text-sm text-[#1B2420]"
             >
-              <option value="ALL">All 50 States &amp; DC ({clinics.length})</option>
+              <option value="ALL">All 50 States &amp; DC ({fmtCount(stats?.totalListings)})</option>
               {availableStates.map((st) => (
                 <option key={st.code} value={st.code}>
                   {st.name} ({st.count})
@@ -985,7 +1034,7 @@ export default function ClinicsPage({
             <strong className="font-mono tabular-nums text-[#1B2420]">
               {filteredClinics.length}
             </strong>{' '}
-            verified clinic{filteredClinics.length === 1 ? '' : 's'}
+            of {fmtCount(serverTotal ?? stats?.totalListings)} listings
             {stateFilter !== 'ALL'
               ? ` in ${US_STATES_AZ.find((s) => s.code === stateFilter)?.name || stateFilter}`
               : ' nationwide'}
@@ -1080,7 +1129,7 @@ export default function ClinicsPage({
                   Jump by State (A–Z · 50 States &amp; DC)
                 </span>
                 <span className="font-mono tabular-nums">
-                  {clinics.length} master records indexed
+                  {fmtCount(stats?.totalListings)} master records indexed
                 </span>
               </div>
               <div className="flex flex-wrap gap-1">

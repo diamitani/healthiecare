@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { isClinicOpenNow } from '../lib/eligibility.ts';
 import type { Clinic } from '../types/healthie.ts';
+import { fmtCount, useDirectoryStats } from '../lib/useDirectoryStats.ts';
 
 const HERO_IMG = '/src/assets/images/hero_chicago_clinic_architecture_1797828292207.jpg';
 const CONSULT_IMG = '/src/assets/images/care_navigation_consultation_1797828292604.jpg';
@@ -67,6 +68,9 @@ export default function HomePage({
   const [heroZip, setHeroZip] = useState('60607');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [imgErr, setImgErr] = useState<Record<string, boolean>>({});
+  const stats = useDirectoryStats();
+  const totalListings = stats?.totalListings;
+  const verifiedPrice = stats?.byVerificationStatus?.['verified-price'];
 
   // Feature 6 diverse verified clinics (free clinics, FQHCs, and hospital charity care)
   const featuredClinics = clinics.slice(0, 6);
@@ -158,9 +162,9 @@ export default function HomePage({
           <div className="mt-12 grid grid-cols-2 divide-y divide-[#E2DACB] border-y border-[#E2DACB] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
             <div className="py-5 sm:pr-6">
               <div className="font-mono text-2xl font-medium tabular-nums text-[#1B2420]">
-                {clinics.length}
+                {fmtCount(totalListings)}
               </div>
-              <div className="mt-1 text-xs text-[#52605A]">Verified clinics nationwide</div>
+              <div className="mt-1 text-xs text-[#52605A]">Clinic listings nationwide · {fmtCount(verifiedPrice)} with verified posted prices</div>
             </div>
             <div className="py-5 sm:px-6">
               <div className="font-mono text-2xl font-medium tabular-nums text-[#01696f]">
@@ -199,7 +203,7 @@ export default function HomePage({
               onClick={() => onNavigate('clinics')}
               className="inline-flex items-center gap-2 self-start rounded-lg border border-[#1B2420] px-4 py-2.5 text-xs font-medium text-[#1B2420] transition-colors hover:bg-[#F5F1E7] sm:self-auto whitespace-nowrap"
             >
-              Browse All {clinics.length} Clinics &amp; Map
+              Browse All {fmtCount(totalListings)} Listings &amp; Map
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>

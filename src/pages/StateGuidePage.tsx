@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { STATE_ACCESS_GUIDES } from '../data/stateGuides.ts';
 import type { Clinic } from '../types/healthie.ts';
+import { fmtCount, useDirectoryStats } from '../lib/useDirectoryStats.ts';
 
 interface StateGuidePageProps {
   clinics: Clinic[];
@@ -56,6 +57,7 @@ export default function StateGuidePage({
   onOpenCharityCare,
   onClinicsDiscovered,
 }: StateGuidePageProps) {
+  const stats = useDirectoryStats();
   const [selectedCode, setSelectedCode] = useState(initialStateCode.toUpperCase() || 'IL');
   const [searchTerm, setSearchTerm] = useState('');
   const [letterFilter, setLetterFilter] = useState<string>('ALL');
@@ -182,7 +184,7 @@ export default function StateGuidePage({
         <div className="max-w-3xl border-b border-[#E2DACB] pb-10">
           <p className="text-xs font-medium text-[#01696f]">
             Nationwide A–Z Patient Access Directory ·{' '}
-            <span className="font-mono tabular-nums">{clinics.length}</span> Verified Clinics Across All 50 States &amp; DC
+            <span className="font-mono tabular-nums">{fmtCount(stats?.totalListings)}</span> Clinic Listings ({fmtCount(stats?.byVerificationStatus?.['verified-price'])} verified-price) Across All 50 States &amp; DC
           </p>
           <h1 className="mt-2 font-editorial text-4xl font-medium leading-[1.06] text-[#1B2420] sm:text-5xl">
             State-by-State Free Clinic &amp; Coverage Guide
@@ -223,7 +225,7 @@ export default function StateGuidePage({
                   className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-[#E2DACB] bg-[#F5F1E7] px-4 py-2 text-xs font-medium text-[#1B2420] hover:border-[#01696f] whitespace-nowrap"
                 >
                   <TableProperties className="h-3.5 w-3.5 text-[#01696f]" />
-                  Open Full Master Index ({clinics.length})
+                  Open Full Master Index ({fmtCount(stats?.totalListings)})
                 </button>
               </div>
             </div>
