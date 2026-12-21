@@ -22,6 +22,7 @@ import type { Clinic, ClinicReport } from '../types/healthie.ts';
 interface ClinicDetailPageProps {
   clinic: Clinic;
   nearbyClinics: Clinic[];
+  nearbyLabel?: string;
   isSaved: boolean;
   onBack: () => void;
   onSearch?: (query: string) => void;
@@ -44,6 +45,7 @@ const DAY_LABELS: Array<{ key: keyof Omit<Clinic['hours'], 'notes'>; label: stri
 export default function ClinicDetailPage({
   clinic,
   nearbyClinics,
+  nearbyLabel,
   isSaved,
   onBack,
   onSearch,
@@ -583,11 +585,16 @@ export default function ClinicDetailPage({
         </div>
 
         {/* Nearby / Related Listings */}
-        {nearbyClinics.length > 0 && (
+        {(
           <div className="mt-16 border-t border-[#E2DACB] pt-12 no-print">
             <h2 className="font-editorial text-3xl font-medium text-[#1B2420]">
-              More Verified Clinics Nearby
+              {nearbyLabel || `More clinics in ${clinic.city}, ${clinic.state}`}
             </h2>
+            {nearbyClinics.length === 0 && (
+              <p className="mt-4 text-sm text-[#52605A]">
+                No other listings found near {clinic.zip || `${clinic.city}, ${clinic.state}`} yet. Use the search above to look by ZIP or clinic name.
+              </p>
+            )}
             <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-3">
               {nearbyClinics.slice(0, 3).map((near) => (
                 <article
@@ -596,7 +603,7 @@ export default function ClinicDetailPage({
                   className="cursor-pointer rounded-xl border border-[#E2DACB] bg-[#FDFBF6] p-5 transition-transform duration-150 hover:-translate-y-0.5 hover:border-[#01696f]/60"
                 >
                   <div className="text-xs text-[#01696f]">
-                    {near.city}, {near.state} · &le;{near.slidingScaleMaxFpl}% FPL
+                    {near.city}, {near.state} {near.zip} · &le;{near.slidingScaleMaxFpl}% FPL
                   </div>
                   <h3 className="mt-1.5 font-editorial text-2xl font-medium text-[#1B2420]">
                     {near.name}

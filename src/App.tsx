@@ -4,7 +4,7 @@ import { listingToClinic } from './lib/listingToClinic.ts';
 import { AlertTriangle, Menu, X } from 'lucide-react';
 import HealthieLogo from './components/HealthieLogo.tsx';
 import { INITIAL_CLINICS } from './data/seedClinics.ts';
-import { haversineMiles } from './lib/eligibility.ts';
+import { nearbyLabel, selectNearbyClinics } from './lib/nearbyClinics.ts';
 import {
   loadLocalClinics,
   loadLocalReports,
@@ -206,17 +206,27 @@ export default function App() {
 
   const activeClinic = localClinic || fetchedClinic;
 
-  const nearbyClinics = useMemo(() => {
-    if (!activeClinic) return [];
-    return clinics
-      .filter((c) => c.id !== activeClinic.id)
-      .map((c) => ({
-        clinic: c,
-        dist: haversineMiles(activeClinic.lat, activeClinic.lng, c.lat, c.lng),
-      }))
-      .sort((a, b) => a.dist - b.dist)
-      .slice(0, 3)
-      .map((item) => item.clinic);
+  // Nearby is anchored to this clinic's ZIP/state, fetched from the full
+  // directory. Seed-only distance sorting previously used 0,0 coordinates
+  // for API listings and surfaced Maine clinics for a Chicago clinic.
+  const [nearbyClinics, setNearbyClinics] = useState<Clinic[]>([]);
+  useEffect(() => {
+    if (!activeClinic) { setNearbyClinics([]); return; }
+    let active = true;
+    const fallback = () => selectNearbyClinics(activeClinic, clinics, 3);
+    const params = new URLSearchParams({ limit: '50' });
+    if (activeClinic.zip) params.set('zip', activeClinic.zip.slice(0, 5));
+    if (activeClinic.state) params.set('state', activeClinic.state);
+    fetch(`/api/v1/clinics?${params.toString()}`)
+      .then((res) => (res.ok ? safeJson(res) : null))
+      .then((data) => {
+        if (!active) return;
+        const rows = Array.isArray(data?.results) ? data.results.map(listingToClinic) : [];
+        const picked = selectNearbyClinics(activeClinic, rows, 3);
+        setNearbyClinics(picked.length > 0 ? picked : fallback());
+      })
+      .catch(() => { if (active) setNearbyClinics(fallback()); });
+    return () => { active = false; };
   }, [activeClinic, clinics]);
 
   return (
@@ -360,6 +370,7 @@ export default function App() {
           <ClinicDetailPage
             clinic={activeClinic}
             nearbyClinics={nearbyClinics}
+            nearbyLabel={nearbyLabel(activeClinic)}
             isSaved={savedIds.includes(activeClinic.id)}
             onBack={() => navigate('clinics', { zip: activeClinic.zip })}
             onSearch={(q) => navigate('clinics', { zip: q })}
