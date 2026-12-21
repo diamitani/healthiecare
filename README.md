@@ -4,6 +4,10 @@ Healthie helps uninsured people find a doctor who charges what they can
 actually pay: free and sliding-scale clinics with verified posted prices
 where clinics publish them.
 
+Canonical site: https://healthie.longlivemonarch.com
+API: `https://healthie.longlivemonarch.com/api/v1` · MCP: `https://healthie.longlivemonarch.com/mcp` · Agent (preview): `https://healthie.longlivemonarch.com/api/agent/health`
+See docs/API.md.
+
 ## Data: all 18,225 sites
 
 `data/parts/healthie-sites-*.csv` (6 parts, assembled by the import
