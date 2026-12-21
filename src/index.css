@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-cream: #F5F1E7;
+  --color-parchment: #FDFBF6;
+  --color-stone-line: #E2DACB;
+  --color-ink: #1B2420;
+  --color-ink-muted: #52605A;
+  --color-teal: #01696f;
+  --color-teal-dark: #015156;
+  --color-teal-tint: #E7F2F2;
+  --color-ochre: #A85C2A;
+  --color-ochre-tint: #F8EFE8;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #F5F1E7;
+    color: #1B2420;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Custom Leaflet light editorial styling */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: #ECE7DC;
+}
+
+.leaflet-popup-content-wrapper {
+  background: #FDFBF6;
+  color: #1B2420;
+  border: 1px solid #E2DACB;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(27, 36, 32, 0.12);
+}
+
+.leaflet-popup-tip {
+  background: #FDFBF6;
+}
+
+.healthie-pin {
+  background: transparent;
+  border: none;
+}
+
+/* Clean printable clinic summary card */
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #1B2420 !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Healthie — Free Clinic Finder & Document Matcher",
+  "description": "Verified free and sliding-scale clinic directory, interactive map, state-by-state A-Z clinic index, and privacy-first AI document matcher.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

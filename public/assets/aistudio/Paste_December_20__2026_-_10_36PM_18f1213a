@@ -1,0 +1,3036 @@
+# Building Healthie: POP Phase 1
+
+---
+
+## You
+
+let's build this front end and backend web application. here are the details. It's called healthie: POP: Build Healthy
+
+Source: direct prompt. Persona: patrick (default).
+
+Intent Brief (PAL)
+
+You want to build Build Healthy, a consumer app that reads a person's own documents and matches them to free or sliding-scale clinics and affordable insurance options. Phase 1 is a searchable directory on a Framer Directory template. Phase 2 is an AI agent on Cloudflare/CrewAI that does the document analysis and personalized matching. The build uses Claude or Google AI Studio as the harness and POP for planning.
+
+Domain: code and product, in health access.
+Subject: uninsured, underinsured and cost-burdened people.
+Ambiguity score: about 0.45. The main gaps are which documents, which geography, and who maintains the data.
+
+use this template, light mode https://framer.com/projects/Gallery-Framer-Directory-Template-copy--Mc5K5OcLmJND87QmNRpY-hABBI?node=augiA20Il&view=settings%3Aproject api key: fr_3tamrs2pp99chtdz3y0s9c8vdj
+
+---
+
+## AI Studio
+
+I have not accessed your live Framer project or run any scripts directly (this chat environment has no filesystem, shell, or outbound API access), so below is the complete, production-structured codebase and setup plan for you to run locally and deploy.
+
+> **Security notice:** You included a Framer Server API key (`fr_...`) in your prompt. Rotate/revoke it in **Framer → Site Settings → General** and keep the new key strictly in `.env` / secret managers—never in frontend code or prompts.
+
+---
+
+## 1. POP Intent & Resolving the Ambiguity Gaps (~0.45)
+
+To keep Phase 1 fast and Phase 2 safe for cost-burdened patients, lock in these three defaults in config:
+
+1. **Supported Documents (with Privacy-First Redaction):**
+   - **Income:** Pay stubs, W-2, 1040 summary, unemployment/SNAP letter (used only to compute household % of Federal Poverty Level).
+   - **Coverage & Bills:** Medicaid/Marketplace eligibility notice, EOB, denial letter, or itemized clinic/hospital bill.
+   - **Privacy Rule:** Strip SSNs, full DOBs, and account numbers before any LLM call; process uploads in-memory (no permanent document storage in Phase 2 MVP).
+2. **Geography Scope:**
+   - Schema supports nationwide US ZIP/county + state Medicaid expansion flags, seeded to launch in **one pilot metro/county** (25–50 verified clinics) before scaling via HRSA FQHC bulk imports.
+3. **Data Maintenance & Trust:**
+   - **Automated sync:** Periodic job updates **Cloudflare D1** and pushes changes to **Framer CMS** via the `framer-api` Server API.
+   - **Human verification:** Every clinic record carries `last_verified_at`, `verification_source`, and `sliding_scale_max_fpl`. Deterministic SQL/TypeScript rules calculate FPL percentages and sliding-scale tiers so the AI **never hallucinates eligibility**.
+
+---
+
+## 2. Architecture: Phase 1 + Phase 2
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│ FRONTEND: Framer Directory Template (Light Mode)                        │
+│  ├── Phase 1: Native Framer CMS Directory (Clinics & Insurance Plans)   │
+│  └── Phase 2: Embedded Code Component (BuildHealthyMatcher.tsx)         │
+└───────────────────────────────┬─────────────────────────────────────────┘
+                                │ HTTPS (JSON / Multipart)
+                                ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ EDGE API & RULES ENGINE: Cloudflare Worker                              │
+│  ├── GET  /api/directory   -> Search/filter D1 clinics & plans          │
+│  ├── POST /api/match       -> Redact PII -> Extract doc facts ->        │
+│  │                            Deterministic FPL & ZIP match (D1) ->     │
+│  │                            Plain-language action plan                │
+│  └── D1 (SQLite): clinics, fpl_tiers, insurance_programs, match_logs    │
+└───────────────────────────────┬─────────────────────────────────────────┘
+                                │ HTTPS (Redacted text + candidate rows)
+                                ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ AI AGENT SERVICE: CrewAI + FastAPI (Container / CrewAI AMP / Fly.io)    │
+│  ├── Agent 1: Document Intake & Fact Extractor (income, family, bills)  │
+│  ├── Agent 2: Coverage & Sliding-Scale Navigator (ranks D1 matches)     │
+│  └── Agent 3: Patient Action-Plan Writer (6th-grade reading level)      │
+│  (Worker falls back to direct Claude / Gemini JSON mode if CrewAI URL   │
+│   is not yet deployed.)                                                 │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 3. Repository Layout
+
+```text
+build-healthy/
+├── framer-sync/
+│   ├── package.json
+│   └── sync.ts                  # Syncs clinic/insurance data -> Framer CMS
+├── worker/
+│   ├── package.json
+│   ├── wrangler.toml            # Cloudflare Worker + D1 config
+│   ├── schema.sql               # D1 database schema
+│   ├── seed.sql                 # Starter clinic, FPL & insurance records
+│   └── src/
+│       ├── index.ts             # Hono/Worker router (/api/directory, /api/match)
+│       ├── redact.ts            # Regex + heuristic PII scrubber
+│       └── eligibility.ts       # Deterministic FPL & clinic/plan scorer
+├── agents/
+│   ├── requirements.txt
+│   ├── crew.py                  # 3-agent CrewAI pipeline
+│   └── api.py                   # FastAPI wrapper for CrewAI
+└── framer-components/
+    └── BuildHealthyMatcher.tsx  # Drop-in Light-Mode Framer Code Component
+```
+
+---
+
+## 4. Phase 1: Framer CMS Sync (`framer-sync/`)
+
+The Framer Server API (`framer-api`) runs over WebSockets (requires **Node.js ≥ 22**) and lets you create fields, upsert items by ID/slug, and publish without opening the Framer editor.
+
+### `framer-sync/package.json`
+```json
+{
+  "name": "build-healthy-framer-sync",
+  "type": "module",
+  "scripts": {
+    "sync": "npx tsx sync.ts"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "framer-api": "latest"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
+  }
+}
+```
+
+### `framer-sync/sync.ts`
+```ts
+import "dotenv/config";
+import { connect } from "framer-api";
+
+interface ClinicRecord {
+  slug: string;
+  name: string;
+  category: "FQHC Clinic" | "Free Clinic" | "Hospital Charity Care" | "Insurance Program";
+  city: string;
+  state: string;
+  zip: string;
+  slidingScaleMaxFpl: number;
+  minimumFee: string;
+  acceptsUninsured: boolean;
+  languages: string;
+  services: string;
+  phone: string;
+  website: string;
+  docsRequired: string;
+  lastVerified: string;
+}
+
+const SAMPLE_RECORDS: ClinicRecord[] = [
+  {
+    slug: "harbor-community-health-fqhc",
+    name: "Harbor Community Health Center (FQHC)",
+    category: "FQHC Clinic",
+    city: "Austin",
+    state: "TX",
+    zip: "78702",
+    slidingScaleMaxFpl: 200,
+    minimumFee: "$20 nominal fee (<=100% FPL)",
+    acceptsUninsured: true,
+    languages: "English, Spanish",
+    services: "Primary Care, Dental, Behavioral Health, Lab, 340B Pharmacy",
+    phone: "(512) 555-0142",
+    website: "https://example.org/harbor-health",
+    docsRequired: "Photo ID, 30-day pay stubs or signed self-attestation of income",
+    lastVerified: "2026-12-01"
+  },
+  {
+    slug: "st-jude-charity-care-program",
+    name: "Metro General Hospital Financial Assistance",
+    category: "Hospital Charity Care",
+    city: "Austin",
+    state: "TX",
+    zip: "78701",
+    slidingScaleMaxFpl: 300,
+    minimumFee: "100% bill write-off <=200% FPL; 50% discount 201-300% FPL",
+    acceptsUninsured: true,
+    languages: "English, Spanish, Vietnamese",
+    services: "ER & Inpatient Bill Forgiveness, Outpatient Specialty",
+    phone: "(512) 555-0199",
+    website: "https://example.org/metro-charity-care",
+    docsRequired: "Most recent 1040 or 2 pay stubs, hospital billing statement",
+    lastVerified: "2026-12-01"
+  },
+  {
+    slug: "aca-silver-csr-94",
+    name: "ACA Marketplace Silver Plan (CSR 94%)",
+    category: "Insurance Program",
+    city: "Statewide",
+    state: "TX",
+    zip: "00000",
+    slidingScaleMaxFpl: 150,
+    minimumFee: "$0-$15/mo premium after tax credit (typical)",
+    acceptsUninsured: true,
+    languages: "English, Spanish",
+    services: "Full Essential Health Benefits, Low Deductible & Copays",
+    phone: "1-800-318-2596",
+    website: "https://www.healthcare.gov",
+    docsRequired: "Projected annual household income, SSN/immigration doc if applicable",
+    lastVerified: "2026-12-01"
+  }
+];
+
+async function main() {
+  const projectUrl = process.env.FRAMER_PROJECT_URL;
+  const apiKey = process.env.FRAMER_API_KEY;
+  if (!projectUrl || !apiKey) {
+    throw new Error("Missing FRAMER_PROJECT_URL or FRAMER_API_KEY in .env");
+  }
+
+  const framer = await connect(projectUrl, apiKey);
+
+  try {
+    const collections = await framer.getCollections();
+    const targetName = process.env.FRAMER_COLLECTION_NAME || "Resources";
+
+    let collection = collections.find((c) => c.name === targetName);
+    if (!collection) {
+      collection = await framer.createCollection(targetName);
+      console.log(`Created collection: ${targetName}`);
+    }
+
+    const desiredFields = [
+      { type: "string" as const, name: "Name" },
+      { type: "string" as const, name: "Category" },
+      { type: "string" as const, name: "City" },
+      { type: "string" as const, name: "State" },
+      { type: "string" as const, name: "ZIP" },
+      { type: "number" as const, name: "Sliding Scale Max FPL" },
+      { type: "string" as const, name: "Fee Summary" },
+      { type: "boolean" as const, name: "Accepts Uninsured" },
+      { type: "string" as const, name: "Languages" },
+      { type: "string" as const, name: "Services" },
+      { type: "string" as const, name: "Phone" },
+      { type: "link" as const, name: "Website" },
+      { type: "string" as const, name: "Documents Required" },
+      { type: "string" as const, name: "Last Verified" }
+    ];
+
+    let existingFields = await collection.getFields();
+    const missingFields = desiredFields.filter(
+      (df) => !existingFields.some((ef) => ef.name === df.name)
+    );
+
+    if (missingFields.length > 0) {
+      await collection.addFields(missingFields);
+      existingFields = await collection.getFields();
+    }
+
+    const fieldByName = new Map(existingFields.map((f) => [f.name, f]));
+    const existingItems = await collection.getItems();
+    const idBySlug = new Map(existingItems.map((item) => [item.slug, item.id]));
+
+    const itemsPayload = SAMPLE_RECORDS.map((r) => {
+      const existingId = idBySlug.get(r.slug);
+      return {
+        ...(existingId ? { id: existingId } : {}),
+        slug: r.slug,
+        fieldData: {
+          [fieldByName.get("Name")!.id]: { type: "string" as const, value: r.name },
+          [fieldByName.get("Category")!.id]: { type: "string" as const, value: r.category },
+          [fieldByName.get("City")!.id]: { type: "string" as const, value: r.city },
+          [fieldByName.get("State")!.id]: { type: "string" as const, value: r.state },
+          [fieldByName.get("ZIP")!.id]: { type: "string" as const, value: r.zip },
+          [fieldByName.get("Sliding Scale Max FPL")!.id]: { type: "number" as const, value: r.slidingScaleMaxFpl },
+          [fieldByName.get("Fee Summary")!.id]: { type: "string" as const, value: r.minimumFee },
+          [fieldByName.get("Accepts Uninsured")!.id]: { type: "boolean" as const, value: r.acceptsUninsured },
+          [fieldByName.get("Languages")!.id]: { type: "string" as const, value: r.languages },
+          [fieldByName.get("Services")!.id]: { type: "string" as const, value: r.services },
+          [fieldByName.get("Phone")!.id]: { type: "string" as const, value: r.phone },
+          [fieldByName.get("Website")!.id]: { type: "link" as const, value: r.website },
+          [fieldByName.get("Documents Required")!.id]: { type: "string" as const, value: r.docsRequired },
+          [fieldByName.get("Last Verified")!.id]: { type: "string" as const, value: r.lastVerified }
+        }
+      };
+    });
+
+    await collection.addItems(itemsPayload);
+    console.log(`Synced ${itemsPayload.length} items to Framer CMS.`);
+
+    if (process.env.FRAMER_AUTO_PUBLISH === "true") {
+      const { deployment } = await framer.publish();
+      await framer.deploy(deployment.id);
+      console.log(`Published & deployed Framer site (${deployment.id}).`);
+    }
+  } finally {
+    await framer.disconnect();
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+```
+
+> **Note for the Gallery Framer Directory Template:** If the template already has a CMS collection (e.g., `Directory` or `Listings`), set `FRAMER_COLLECTION_NAME` in `.env` to match that existing collection name so it binds directly to the template's pre-built cards and detail pages.
+
+---
+
+## 5. Backend: Cloudflare Worker + D1 (`worker/`)
+
+### `worker/package.json`
+```json
+{
+  "name": "build-healthy-worker",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute build-healthy-db --local --file=./schema.sql && wrangler d1 execute build-healthy-db --local --file=./seed.sql"
+  },
+  "dependencies": {
+    "hono": "^4.6.16"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^5.7.2",
+    "wrangler": "^3.100.0"
+  }
+}
+```
+
+### `worker/wrangler.toml`
+```toml
+name = "build-healthy-api"
+main = "src/index.ts"
+compatibility_date = "2026-01-15"
+
+[vars]
+ALLOWED_ORIGIN = "*"
+# Set via `wrangler secret put`:
+# - ANTHROPIC_API_KEY (or GEMINI_API_KEY) for direct Worker fallback
+# - CREWAI_API_URL (e.g. https://your-crewai-service.fly.dev/analyze)
+# - CREWAI_API_TOKEN
+
+[[d1_databases]]
+binding = "DB"
+database_name = "build-healthy-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+```
+
+### `worker/schema.sql`
+```sql
+DROP TABLE IF EXISTS clinics;
+DROP TABLE IF EXISTS insurance_programs;
+
+CREATE TABLE clinics (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,               -- 'fqhc' | 'free_clinic' | 'charity_care'
+  city TEXT NOT NULL,
+  state TEXT NOT NULL,
+  zip_prefix TEXT NOT NULL,         -- e.g. '787' for Austin metro matching
+  zip TEXT NOT NULL,
+  sliding_scale_max_fpl INTEGER NOT NULL,
+  fee_summary TEXT NOT NULL,
+  accepts_uninsured INTEGER NOT NULL DEFAULT 1,
+  services TEXT NOT NULL,           -- JSON array string
+  languages TEXT NOT NULL,          -- JSON array string
+  docs_required TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  website TEXT NOT NULL,
+  last_verified_at TEXT NOT NULL
+);
+
+CREATE TABLE insurance_programs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  program_type TEXT NOT NULL,       -- 'medicaid' | 'aca_csr' | 'chip' | 'local_coverage'
+  state TEXT NOT NULL,              -- 'ALL' or 2-letter state
+  medicaid_expansion_required INTEGER NOT NULL DEFAULT 0,
+  min_fpl INTEGER NOT NULL DEFAULT 0,
+  max_fpl INTEGER NOT NULL,
+  cost_summary TEXT NOT NULL,
+  docs_required TEXT NOT NULL,
+  apply_url TEXT NOT NULL,
+  last_verified_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_clinics_state_zip ON clinics(state, zip_prefix);
+CREATE INDEX idx_insurance_state_fpl ON insurance_programs(state, min_fpl, max_fpl);
+```
+
+### `worker/seed.sql`
+```sql
+INSERT INTO clinics (
+  slug, name, type, city, state, zip_prefix, zip,
+  sliding_scale_max_fpl, fee_summary, accepts_uninsured,
+  services, languages, docs_required, phone, website, last_verified_at
+) VALUES
+(
+  'harbor-community-health-fqhc',
+  'Harbor Community Health Center (FQHC)',
+  'fqhc',
+  'Austin', 'TX', '787', '78702',
+  200,
+  '$0-$20 nominal fee <=100% FPL; 20%-80% sliding discount up to 200% FPL',
+  1,
+  '["Primary Care","Dental","Behavioral Health","340B Low-Cost Pharmacy","Lab"]',
+  '["English","Spanish"]',
+  'Photo ID and 30 days of pay stubs (or signed income self-attestation)',
+  '(512) 555-0142',
+  'https://example.org/harbor-health',
+  '2026-12-01'
+),
+(
+  'volunteer-care-clinic-east',
+  'Eastside Free Medical & Rx Clinic',
+  'free_clinic',
+  'Austin', 'TX', '787', '78721',
+  200,
+  '$0 completely free primary care and generic prescriptions',
+  1,
+  '["Primary Care","Chronic Disease Care","Generic Medications"]',
+  '["English","Spanish"]',
+  'Proof of uninsured status and household income <=200% FPL',
+  '(512) 555-0177',
+  'https://example.org/eastside-free',
+  '2026-12-01'
+),
+(
+  'metro-general-charity-care',
+  'Metro General Hospital Financial Assistance',
+  'charity_care',
+  'Austin', 'TX', '787', '78701',
+  300,
+  '100% hospital bill forgiveness <=200% FPL; 50% write-off 201-300% FPL',
+  1,
+  '["Emergency Bill Relief","Inpatient Care","Outpatient Specialty"]',
+  '["English","Spanish","Vietnamese"]',
+  'Most recent 1040 or 2 pay stubs + hospital billing statement',
+  '(512) 555-0199',
+  'https://example.org/metro-charity-care',
+  '2026-12-01'
+);
+
+INSERT INTO insurance_programs (
+  slug, name, program_type, state, medicaid_expansion_required,
+  min_fpl, max_fpl, cost_summary, docs_required, apply_url, last_verified_at
+) VALUES
+(
+  'aca-marketplace-silver-csr94',
+  'ACA Marketplace Silver Plan (94% Cost-Sharing Reduction)',
+  'aca_csr',
+  'ALL', 0, 100, 150,
+  'Often $0-$15/mo premium after subsidy; dramatically reduced deductible (~$0-$250) and copays',
+  'Projected annual household income, state/ZIP, household tax dependents',
+  'https://www.healthcare.gov',
+  '2026-12-01'
+),
+(
+  'aca-marketplace-silver-csr87',
+  'ACA Marketplace Silver Plan (87% Cost-Sharing Reduction)',
+  'aca_csr',
+  'ALL', 0, 151, 200,
+  'Low subsidized monthly premium + lowered deductible and out-of-pocket max',
+  'Projected annual household income, state/ZIP, household tax dependents',
+  'https://www.healthcare.gov',
+  '2026-12-01'
+),
+(
+  'state-medicaid-expansion',
+  'Medicaid (Expansion Adult Pathway)',
+  'medicaid',
+  'ALL', 1, 0, 138,
+  '$0 monthly premium and minimal/no copays in Medicaid expansion states',
+  'Current monthly income proof, state residency, ID',
+  'https://www.healthcare.gov/medicaid-chip/',
+  '2026-12-01'
+),
+(
+  'chip-children-coverage',
+  'CHIP / Children''s Medicaid',
+  'chip',
+  'ALL', 0, 0, 250,
+  'Free or low-cost comprehensive coverage for children under 19 and pregnant adults',
+  'Household income proof and children''s birth/residency info',
+  'https://www.insurekidsnow.gov',
+  '2026-12-01'
+);
+```
+
+### `worker/src/redact.ts`
+```ts
+export interface RedactionResult {
+  redactedText: string;
+  redactionsCount: number;
+}
+
+export function redactPII(input: string): RedactionResult {
+  let count = 0;
+  const replaceCount = (text: string, regex: RegExp, label: string) =>
+    text.replace(regex, () => {
+      count += 1;
+      return label;
+    });
+
+  let out = input;
+  // SSNs
+  out = replaceCount(out, /\b\d{3}[-\s]?\d{2}[-\s]?\d{4}\b/g, "[REDACTED_SSN]");
+  // Dates of birth labeled explicitly
+  out = replaceCount(
+    out,
+    /\b(DOB|Date of Birth|Birthdate)\s*[:\-]?\s*\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/gi,
+    "$1: [REDACTED_DOB]"
+  );
+  // Email addresses
+  out = replaceCount(
+    out,
+    /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,
+    "[REDACTED_EMAIL]"
+  );
+  // Bank / Member / Account numbers (8+ digits or labeled account/MRN)
+  out = replaceCount(
+    out,
+    /\b(Account|Acct|Member ID|Policy|MRN)\s*[#:\-]?\s*[A-Z0-9\-]{5,20}\b/gi,
+    "$1: [REDACTED_ID]"
+  );
+
+  return { redactedText: out, redactionsCount: count };
+}
+```
+
+### `worker/src/eligibility.ts`
+```ts
+// Contiguous US 2025/2026-style HHS baseline formula (update annually in Jan/Feb)
+const FPL_BASE_1_PERSON = 15650;
+const FPL_PER_ADDITIONAL = 5500;
+
+const NON_EXPANSION_STATES = new Set([
+  "AL", "FL", "GA", "KS", "MS", "SC", "TN", "TX", "WI", "WY"
+]);
+
+export function calculateFplPercent(annualIncome: number, householdSize: number): number {
+  const safeSize = Math.max(1, Math.min(12, Math.round(householdSize || 1)));
+  const guideline = FPL_BASE_1_PERSON + (safeSize - 1) * FPL_PER_ADDITIONAL;
+  return Math.round((Math.max(0, annualIncome) / guideline) * 100);
+}
+
+export function isMedicaidExpansionState(state: string): boolean {
+  return !NON_EXPANSION_STATES.has(state.toUpperCase());
+}
+
+export interface ClinicRow {
+  id: number;
+  slug: string;
+  name: string;
+  type: string;
+  city: string;
+  state: string;
+  zip_prefix: string;
+  zip: string;
+  sliding_scale_max_fpl: number;
+  fee_summary: string;
+  accepts_uninsured: number;
+  services: string;
+  languages: string;
+  docs_required: string;
+  phone: string;
+  website: string;
+  last_verified_at: string;
+}
+
+export interface InsuranceRow {
+  id: number;
+  slug: string;
+  name: string;
+  program_type: string;
+  state: string;
+  medicaid_expansion_required: number;
+  min_fpl: number;
+  max_fpl: number;
+  cost_summary: string;
+  docs_required: string;
+  apply_url: string;
+  last_verified_at: string;
+}
+
+export function rankClinics(
+  clinics: ClinicRow[],
+  fplPercent: number,
+  zip: string,
+  hasMedicalBill: boolean
+) {
+  const zipPrefix = (zip || "").slice(0, 3);
+
+  return clinics
+    .map((c) => {
+      let score = 0;
+      const reasons: string[] = [];
+
+      if (fplPercent <= c.sliding_scale_max_fpl) {
+        score += 50;
+        reasons.push(`Your estimated ${fplPercent}% FPL qualifies under the ${c.sliding_scale_max_fpl}% FPL limit`);
+      } else {
+        score += 10;
+        reasons.push(`Above sliding-scale cap (${c.sliding_scale_max_fpl}% FPL), ask about cash-pay discount`);
+      }
+
+      if (zipPrefix && c.zip_prefix === zipPrefix) {
+        score += 30;
+        reasons.push(`Located in your ZIP area (${c.zip})`);
+      }
+
+      if (hasMedicalBill && c.type === "charity_care") {
+        score += 25;
+        reasons.push("Matches medical bill forgiveness / charity care need");
+      }
+
+      return {
+        ...c,
+        services: JSON.parse(c.services) as string[],
+        languages: JSON.parse(c.languages) as string[],
+        matchScore: score,
+        matchReasons: reasons
+      };
+    })
+    .sort((a, b) => b.matchScore - a.matchScore);
+}
+
+export function matchInsurance(
+  programs: InsuranceRow[],
+  fplPercent: number,
+  state: string,
+  hasChildren: boolean
+) {
+  const expansion = isMedicaidExpansionState(state);
+
+  return programs
+    .filter((p) => p.state === "ALL" || p.state.toUpperCase() === state.toUpperCase())
+    .filter((p) => {
+      if (p.medicaid_expansion_required === 1 && !expansion) return false;
+      if (p.program_type === "chip" && !hasChildren) return false;
+      // In non-expansion states, users <100% FPL fall in the coverage gap unless special exemption;
+      // still show ACA CSR with a clear note if close, or strictly match range:
+      return fplPercent >= p.min_fpl && fplPercent <= p.max_fpl;
+    })
+    .map((p) => ({
+      ...p,
+      matchReason: `Matches ${fplPercent}% FPL (${p.min_fpl}%-${p.max_fpl}% FPL band) in ${state.toUpperCase()}`
+    }));
+}
+```
+
+### `worker/src/index.ts`
+```ts
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { redactPII } from "./redact";
+import {
+  calculateFplPercent,
+  isMedicaidExpansionState,
+  matchInsurance,
+  rankClinics,
+  type ClinicRow,
+  type InsuranceRow
+} from "./eligibility";
+
+type Bindings = {
+  DB: D1Database;
+  ALLOWED_ORIGIN: string;
+  ANTHROPIC_API_KEY?: string;
+  CREWAI_API_URL?: string;
+  CREWAI_API_TOKEN?: string;
+};
+
+interface ExtractedProfile {
+  documentType: string;
+  annualIncomeUsd: number;
+  householdSize: number;
+  state: string;
+  zip: string;
+  hasMedicalBill: boolean;
+  hasChildren: boolean;
+  uninsuredOrUnderinsured: boolean;
+  summaryNotes: string;
+}
+
+const app = new Hono<{ Bindings: Bindings }>();
+
+app.use(
+  "/api/*",
+  cors({
+    origin: (origin, c) => c.env.ALLOWED_ORIGIN || origin || "*",
+    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowHeaders: ["Content-Type", "Authorization"]
+  })
+);
+
+app.get("/api/health", (c) => c.json({ ok: true, service: "build-healthy-api" }));
+
+// Phase 1: Searchable directory endpoint
+app.get("/api/directory", async (c) => {
+  const q = (c.req.query("q") || "").trim().toLowerCase();
+  const state = (c.req.query("state") || "").trim().toUpperCase();
+  const type = (c.req.query("type") || "").trim().toLowerCase();
+
+  let sql = "SELECT * FROM clinics WHERE 1=1";
+  const params: unknown[] = [];
+
+  if (state) {
+    sql += " AND UPPER(state) = ?";
+    params.push(state);
+  }
+  if (type) {
+    sql += " AND type = ?";
+    params.push(type);
+  }
+  if (q) {
+    sql += " AND (LOWER(name) LIKE ? OR LOWER(services) LIKE ? OR LOWER(city) LIKE ? OR zip LIKE ?)";
+    const like = `%${q}%`;
+    params.push(like, like, like, like);
+  }
+
+  sql += " ORDER BY name ASC LIMIT 50";
+
+  const { results } = await c.env.DB.prepare(sql).bind(...params).all<ClinicRow>();
+  const clinics = (results || []).map((r) => ({
+    ...r,
+    services: JSON.parse(r.services),
+    languages: JSON.parse(r.languages)
+  }));
+
+  return c.json({ count: clinics.length, clinics });
+});
+
+async function extractWithClaude(
+  apiKey: string,
+  redactedText: string,
+  hints: Partial<ExtractedProfile>
+): Promise<ExtractedProfile> {
+  const prompt = `Extract structured eligibility facts from this REDACTED patient document.
+Never invent SSNs or personal identifiers. If a value is missing, use the provided user hint or conservative fallback.
+Return ONLY valid JSON with keys:
+documentType, annualIncomeUsd (number), householdSize (number), state (2-letter), zip (5-digit string), hasMedicalBill (boolean), hasChildren (boolean), uninsuredOrUnderinsured (boolean), summaryNotes (string).
+
+User hints: ${JSON.stringify(hints)}
+Redacted document text:
+${redactedText.slice(0, 12000)}`;
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01"
+    },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-5-20250929",
+      max_tokens: 500,
+      messages: [{ role: "user", content: prompt }]
+    })
+  });
+
+  if (!res.ok) {
+    throw new Error(`Claude extraction failed: ${res.status}`);
+  }
+  const data = (await res.json()) as { content: Array<{ text: string }> };
+  const rawText = data.content?.[0]?.text || "{}";
+  const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+  return JSON.parse(jsonMatch ? jsonMatch[0] : "{}") as ExtractedProfile;
+}
+
+// Phase 2: Document analysis + personalized matching
+app.post("/api/match", async (c) => {
+  const body = await c.req.json<{
+    documentText?: string;
+    annualIncomeUsd?: number;
+    householdSize?: number;
+    state?: string;
+    zip?: string;
+    hasMedicalBill?: boolean;
+    hasChildren?: boolean;
+  }>();
+
+  const rawDoc = (body.documentText || "").trim();
+  const { redactedText, redactionsCount } = redactPII(rawDoc);
+
+  // 1) Base profile from manual inputs
+  let profile: ExtractedProfile = {
+    documentType: rawDoc ? "User Uploaded Text" : "Manual Quick Intake",
+    annualIncomeUsd: Number(body.annualIncomeUsd ?? 24000),
+    householdSize: Number(body.householdSize ?? 1),
+    state: (body.state || "TX").toUpperCase(),
+    zip: body.zip || "78702",
+    hasMedicalBill: Boolean(body.hasMedicalBill),
+    hasChildren: Boolean(body.hasChildren),
+    uninsuredOrUnderinsured: true,
+    summaryNotes: "Matched using deterministic FPL guidelines."
+  };
+
+  let crewPlan: { actionSteps?: string[]; checklist?: string[]; agentSummary?: string } | null = null;
+
+  // 2) Option A: Call external CrewAI multi-agent service if configured
+  if (rawDoc && c.env.CREWAI_API_URL) {
+    const crewRes = await fetch(c.env.CREWAI_API_URL, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(c.env.CREWAI_API_TOKEN
+          ? { authorization: `Bearer ${c.env.CREWAI_API_TOKEN}` }
+          : {})
+      },
+      body: JSON.stringify({
+        redacted_text: redactedText,
+        hints: profile
+      })
+    });
+
+    if (crewRes.ok) {
+      const crewJson = (await crewRes.json()) as {
+        extracted?: Partial<ExtractedProfile>;
+        actionSteps?: string[];
+        checklist?: string[];
+        agentSummary?: string;
+      };
+      if (crewJson.extracted) {
+        profile = { ...profile, ...crewJson.extracted };
+      }
+      crewPlan = {
+        actionSteps: crewJson.actionSteps,
+        checklist: crewJson.checklist,
+        agentSummary: crewJson.agentSummary
+      };
+    }
+  } else if (rawDoc && c.env.ANTHROPIC_API_KEY) {
+    // Option B: Direct Worker LLM extraction fallback
+    try {
+      const extracted = await extractWithClaude(c.env.ANTHROPIC_API_KEY, redactedText, profile);
+      profile = { ...profile, ...extracted };
+    } catch (err) {
+      console.error("Extraction fallback error:", err);
+    }
+  }
+
+  // 3) Deterministic FPL & SQL database matching (never hallucinated)
+  const fplPercent = calculateFplPercent(profile.annualIncomeUsd, profile.householdSize);
+  const expansionState = isMedicaidExpansionState(profile.state);
+
+  const clinicQuery = await c.env.DB.prepare(
+    "SELECT * FROM clinics WHERE UPPER(state) = ? OR state = 'ALL'"
+  )
+    .bind(profile.state.toUpperCase())
+    .all<ClinicRow>();
+
+  const insQuery = await c.env.DB.prepare(
+    "SELECT * FROM insurance_programs"
+  ).all<InsuranceRow>();
+
+  const matchedClinics = rankClinics(
+    clinicQuery.results || [],
+    fplPercent,
+    profile.zip,
+    profile.hasMedicalBill
+  );
+  const matchedInsurance = matchInsurance(
+    insQuery.results || [],
+    fplPercent,
+    profile.state,
+    profile.hasChildren
+  );
+
+  // 4) Helpful coverage-gap alert for non-expansion states under 100% FPL
+  const warnings: string[] = [];
+  if (!expansionState && fplPercent < 100) {
+    warnings.push(
+      `${profile.state} has not expanded adult Medicaid. Under 100% FPL, you may fall in the ACA subsidy gap—prioritize FQHC sliding-scale clinics ($0-$20) and Hospital Charity Care below.`
+    );
+  }
+
+  return c.json({
+    privacy: {
+      redactionsApplied: redactionsCount,
+      documentStored: false
+    },
+    profile: {
+      ...profile,
+      fplPercent,
+      medicaidExpansionState: expansionState
+    },
+    warnings,
+    clinics: matchedClinics,
+    insurancePrograms: matchedInsurance,
+    actionPlan: crewPlan || {
+      agentSummary: `Based on an estimated ${fplPercent}% FPL for a household of ${profile.householdSize} in ${profile.state}, you have ${matchedClinics.length} local clinic/bill-relief matches and ${matchedInsurance.length} coverage options.`,
+      actionSteps: [
+        matchedClinics[0]
+          ? `Call ${matchedClinics[0].name} at ${matchedClinics[0].phone} and ask for a sliding-scale intake appointment.`
+          : "Search nearby HRSA Federally Qualified Health Centers.",
+        profile.hasMedicalBill
+          ? "Request an itemized bill and a Financial Assistance (Charity Care) application before paying anything."
+          : "Gather 30 days of income proof or prepare a signed self-attestation form.",
+        matchedInsurance[0]
+          ? `Check enrollment eligibility for ${matchedInsurance[0].name}.`
+          : "Speak with a certified local healthcare navigator for free enrollment help."
+      ],
+      checklist: [
+        "Photo ID",
+        "Last 30 days of pay stubs or latest 1040 tax return",
+        "Recent utility bill or lease (proof of address)",
+        "Any open medical bills or denial notices"
+      ]
+    }
+  });
+});
+
+export default app;
+```
+
+---
+
+## 6. Phase 2 AI Agent Service: CrewAI + FastAPI (`agents/`)
+
+Deploy this service on CrewAI AMP, Fly.io, or Google Cloud Run, then set `CREWAI_API_URL` in your Cloudflare Worker secrets.
+
+### `agents/requirements.txt`
+```text
+crewai>=0.100.0
+fastapi>=0.115.0
+uvicorn>=0.32.0
+pydantic>=2.10.0
+```
+
+### `agents/crew.py`
+```python
+import json
+from typing import Any, Dict
+from crewai import Agent, Crew, Process, Task
+
+
+def run_build_healthy_crew(redacted_text: str, hints: Dict[str, Any]) -> Dict[str, Any]:
+    intake_agent = Agent(
+        role="Healthcare Document Intake Specialist",
+        goal="Extract accurate income, household size, location, and medical bill context from redacted patient documents.",
+        backstory="You help uninsured and underinsured patients turn confusing pay stubs, tax forms, and hospital bills into clean structured intake facts without ever guessing missing personal IDs.",
+        verbose=False,
+    )
+
+    navigator_agent = Agent(
+        role="Community Health & Coverage Navigator",
+        goal="Identify practical documentation gaps, hospital charity care hooks, and plain-language next steps.",
+        backstory="You are a certified community health navigator specializing in FQHCs, 501(r) nonprofit hospital charity care, Medicaid, and ACA cost-sharing reductions.",
+        verbose=False,
+    )
+
+    extract_task = Task(
+        description=(
+            f"Analyze this redacted patient text and merge with hints: {json.dumps(hints)}.\n"
+            "Return ONLY valid JSON with keys: documentType (str), annualIncomeUsd (number), "
+            "householdSize (int), state (2-letter str), zip (5-digit str), hasMedicalBill (bool), "
+            "hasChildren (bool), summaryNotes (str).\n\n"
+            f"DOCUMENT:\n{redacted_text[:12000]}"
+        ),
+        expected_output="Valid JSON object with extracted eligibility fields.",
+        agent=intake_agent,
+    )
+
+    plan_task = Task(
+        description=(
+            "Using the extracted eligibility facts, write a reassuring, 6th-grade reading level action plan.\n"
+            "Return ONLY valid JSON with keys: agentSummary (str), actionSteps (list of 3-4 short strings), "
+            "checklist (list of required documents)."
+        ),
+        expected_output="Valid JSON object containing agentSummary, actionSteps, and checklist.",
+        agent=navigator_agent,
+        context=[extract_task],
+    )
+
+    crew = Crew(
+        agents=[intake_agent, navigator_agent],
+        tasks=[extract_task, plan_task],
+        process=Process.sequential,
+        verbose=False,
+    )
+
+    crew.kickoff()
+
+    def parse_json(raw: str) -> Dict[str, Any]:
+        start = raw.find("{")
+        end = raw.rfind("}")
+        if start != -1 and end != -1:
+            return json.loads(raw[start : end + 1])
+        return {}
+
+    extracted = parse_json(str(extract_task.output))
+    plan = parse_json(str(plan_task.output))
+
+    return {
+        "extracted": extracted,
+        "agentSummary": plan.get("agentSummary", ""),
+        "actionSteps": plan.get("actionSteps", []),
+        "checklist": plan.get("checklist", []),
+    }
+```
+
+### `agents/api.py`
+```python
+import os
+from typing import Any, Dict
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel
+from crew import run_build_healthy_crew
+
+app = FastAPI(title="Build Healthy CrewAI Service")
+API_TOKEN = os.getenv("CREWAI_API_TOKEN", "")
+
+
+class AnalyzeRequest(BaseModel):
+    redacted_text: str
+    hints: Dict[str, Any] = {}
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+@app.post("/analyze")
+def analyze(req: AnalyzeRequest, authorization: str = Header(default="")):
+    if API_TOKEN and authorization != f"Bearer {API_TOKEN}":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return run_build_healthy_crew(req.redacted_text, req.hints)
+```
+
+---
+
+## 7. Frontend: Framer Light-Mode Code Component (`framer-components/BuildHealthyMatcher.tsx`)
+
+In your Framer project (`Gallery-Framer-Directory-Template-copy`), create a new Code Component (**Assets → Code → New File → Component**), paste this in, and drop it onto your `/match` page or above the directory grid. It matches a clean light-mode palette (`#FFFFFF`, `#F8FAFC`, `#0F766E` teal).
+
+```tsx
+import * as React from "react";
+import { addPropertyControls, ControlType } from "framer";
+
+interface Props {
+  apiBaseUrl: string;
+  accentColor: string;
+  defaultState: string;
+  defaultZip: string;
+}
+
+interface ClinicMatch {
+  id: number;
+  name: string;
+  type: string;
+  city: string;
+  state: string;
+  zip: string;
+  fee_summary: string;
+  services: string[];
+  docs_required: string;
+  phone: string;
+  website: string;
+  matchScore: number;
+  matchReasons: string[];
+}
+
+interface InsuranceMatch {
+  id: number;
+  name: string;
+  cost_summary: string;
+  apply_url: string;
+  matchReason: string;
+}
+
+interface MatchResponse {
+  privacy: { redactionsApplied: number; documentStored: boolean };
+  profile: {
+    fplPercent: number;
+    householdSize: number;
+    annualIncomeUsd: number;
+    state: string;
+    zip: string;
+  };
+  warnings: string[];
+  clinics: ClinicMatch[];
+  insurancePrograms: InsuranceMatch[];
+  actionPlan: {
+    agentSummary: string;
+    actionSteps: string[];
+    checklist: string[];
+  };
+}
+
+export default function BuildHealthyMatcher({
+  apiBaseUrl = "https://build-healthy-api.your-subdomain.workers.dev",
+  accentColor = "#0F766E",
+  defaultState = "TX",
+  defaultZip = "78702",
+}: Props) {
+  const [documentText, setDocumentText] = React.useState("");
+  const [annualIncomeUsd, setAnnualIncomeUsd] = React.useState("24000");
+  const [householdSize, setHouseholdSize] = React.useState("1");
+  const [stateCode, setStateCode] = React.useState(defaultState);
+  const [zipCode, setZipCode] = React.useState(defaultZip);
+  const [hasMedicalBill, setHasMedicalBill] = React.useState(false);
+  const [hasChildren, setHasChildren] = React.useState(false);
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [result, setResult] = React.useState<MatchResponse | null>(null);
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    setDocumentText(text.slice(0, 12000));
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    try {
+      const res = await fetch(`${apiBaseUrl.replace(/\/$/, "")}/api/match`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documentText,
+          annualIncomeUsd: Number(annualIncomeUsd) || 0,
+          householdSize: Number(householdSize) || 1,
+          state: stateCode.trim().toUpperCase(),
+          zip: zipCode.trim(),
+          hasMedicalBill,
+          hasChildren,
+        }),
+      });
+      if (!res.ok) throw new Error(`API error (${res.status})`);
+      const data = (await res.json()) as MatchResponse;
+      setResult(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to analyze eligibility");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const cardStyle: React.CSSProperties = {
+    backgroundColor: "#FFFFFF",
+    border: "1px solid #E2E8F0",
+    borderRadius: 16,
+    padding: 20,
+    boxShadow: "0 1px 3px rgba(15, 23, 42, 0.05)",
+  };
+
+  const inputStyle: React.CSSProperties = {
+    width: "100%",
+    padding: "10px 12px",
+    borderRadius: 10,
+    border: "1px solid #CBD5E1",
+    backgroundColor: "#F8FAFC",
+    color: "#0F172A",
+    fontSize: 14,
+    boxSizing: "border-box",
+  };
+
+  return (
+    <div
+      style={{
+        fontFamily: "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+        backgroundColor: "#F8FAFC",
+        color: "#0F172A",
+        padding: 24,
+        borderRadius: 20,
+        border: "1px solid #E2E8F0",
+        maxWidth: 920,
+        margin: "0 auto",
+      }}
+    >
+      <div style={{ marginBottom: 20 }}>
+        <span
+          style={{
+            display: "inline-block",
+            padding: "4px 10px",
+            borderRadius: 999,
+            backgroundColor: "#CCFBF1",
+            color: accentColor,
+            fontSize: 12,
+            fontWeight: 600,
+          }}
+        >
+          Build Healthy • Private Document Matcher
+        </span>
+        <h2 style={{ margin: "10px 0 6px", fontSize: 26, fontWeight: 700 }}>
+          Find Free Clinics, Sliding-Scale Care & Affordable Insurance
+        </h2>
+        <p style={{ margin: 0, color: "#475569", fontSize: 14 }}>
+          Paste a pay stub, tax summary, eligibility letter, or medical bill—or enter your numbers manually. SSNs and account IDs are automatically scrubbed and never stored.
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit} style={{ ...cardStyle, display: "grid", gap: 16 }}>
+        <div>
+          <label style={{ display: "block", fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+            Upload text/CSV/bill or paste document text (optional)
+          </label>
+          <input
+            type="file"
+            accept=".txt,.csv,.md,.json"
+            onChange={handleFileUpload}
+            style={{ marginBottom: 8, fontSize: 13 }}
+          />
+          <textarea
+            rows={4}
+            placeholder="Example: Gross biweekly pay $920, household of 2, Austin TX 78702, owe $1,850 ER bill..."
+            value={documentText}
+            onChange={(e) => setDocumentText(e.target.value)}
+            style={{ ...inputStyle, resize: "vertical" }}
+          />
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+            gap: 12,
+          }}
+        >
+          <div>
+            <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+              Annual Income (USD)
+            </label>
+            <input
+              type="number"
+              value={annualIncomeUsd}
+              onChange={(e) => setAnnualIncomeUsd(e.target.value)}
+              style={inputStyle}
+            />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+              Household Size
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={12}
+              value={householdSize}
+              onChange={(e) => setHouseholdSize(e.target.value)}
+              style={inputStyle}
+            />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+              State
+            </label>
+            <input
+              maxLength={2}
+              value={stateCode}
+              onChange={(e) => setStateCode(e.target.value)}
+              style={inputStyle}
+            />
+          </div>
+          <div>
+            <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+              ZIP Code
+            </label>
+            <input
+              maxLength={10}
+              value={zipCode}
+              onChange={(e) => setZipCode(e.target.value)}
+              style={inputStyle}
+            />
+          </div>
+        </div>
+
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 16, fontSize: 14 }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={hasMedicalBill}
+              onChange={(e) => setHasMedicalBill(e.target.checked)}
+            />
+            I have an unpaid hospital/medical bill
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={hasChildren}
+              onChange={(e) => setHasChildren(e.target.checked)}
+            />
+            Children under 19 in household
+          </label>
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          style={{
+            backgroundColor: accentColor,
+            color: "#FFFFFF",
+            border: "none",
+            borderRadius: 10,
+            padding: "12px 18px",
+            fontSize: 15,
+            fontWeight: 600,
+            cursor: loading ? "wait" : "pointer",
+          }}
+        >
+          {loading ? "Analyzing & Matching..." : "Match Me to Clinics & Coverage"}
+        </button>
+
+        {error && (
+          <div style={{ color: "#B91C1C", fontSize: 13, fontWeight: 500 }}>{error}</div>
+        )}
+      </form>
+
+      {result && (
+        <div style={{ marginTop: 20, display: "grid", gap: 16 }}>
+          <div style={{ ...cardStyle, borderLeft: `4px solid ${accentColor}` }}>
+            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+              <strong>Estimated Poverty Level: {result.profile.fplPercent}% FPL</strong>
+              <span style={{ fontSize: 12, color: "#475569" }}>
+                PII scrubbed: {result.privacy.redactionsApplied} item(s) • Stored: No
+              </span>
+            </div>
+            <p style={{ margin: "8px 0", fontSize: 14, color: "#334155" }}>
+              {result.actionPlan.agentSummary}
+            </p>
+            {result.warnings.map((w, i) => (
+              <div
+                key={i}
+                style={{
+                  marginTop: 8,
+                  padding: 10,
+                  borderRadius: 8,
+                  backgroundColor: "#FEF3C7",
+                  color: "#92400E",
+                  fontSize: 13,
+                }}
+              >
+                {w}
+              </div>
+            ))}
+          </div>
+
+          <div style={cardStyle}>
+            <h3 style={{ margin: "0 0 12px", fontSize: 18 }}>Top Clinic & Bill-Relief Matches</h3>
+            <div style={{ display: "grid", gap: 12 }}>
+              {result.clinics.map((c) => (
+                <div
+                  key={c.id}
+                  style={{
+                    padding: 14,
+                    borderRadius: 12,
+                    backgroundColor: "#F8FAFC",
+                    border: "1px solid #E2E8F0",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <strong>{c.name}</strong>
+                    <span style={{ fontSize: 12, color: accentColor, fontWeight: 600 }}>
+                      {c.city}, {c.state}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 13, color: "#0F172A", marginTop: 4 }}>{c.fee_summary}</div>
+                  <div style={{ fontSize: 12, color: "#475569", marginTop: 6 }}>
+                    Bring: {c.docs_required} • Phone: {c.phone}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div style={cardStyle}>
+            <h3 style={{ margin: "0 0 12px", fontSize: 18 }}>Insurance & Coverage Options</h3>
+            {result.insurancePrograms.length === 0 ? (
+              <p style={{ margin: 0, fontSize: 14, color: "#475569" }}>
+                No direct Medicaid/ACA program matched automatically—use the sliding-scale clinics above and consult a local navigator.
+              </p>
+            ) : (
+              <div style={{ display: "grid", gap: 10 }}>
+                {result.insurancePrograms.map((ins) => (
+                  <div
+                    key={ins.id}
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      backgroundColor: "#F8FAFC",
+                      border: "1px solid #E2E8F0",
+                    }}
+                  >
+                    <strong>{ins.name}</strong>
+                    <div style={{ fontSize: 13, color: "#334155", marginTop: 4 }}>
+                      {ins.cost_summary}
+                    </div>
+                    <a
+                      href={ins.apply_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ fontSize: 13, color: accentColor, fontWeight: 600 }}
+                    >
+                      Open Official Application →
+                    </a>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={cardStyle}>
+            <h3 style={{ margin: "0 0 10px", fontSize: 18 }}>Your Next Steps & Checklist</h3>
+            <ol style={{ margin: "0 0 12px", paddingLeft: 20, fontSize: 14, color: "#334155" }}>
+              {result.actionPlan.actionSteps.map((step, i) => (
+                <li key={i} style={{ marginBottom: 6 }}>{step}</li>
+              ))}
+            </ol>
+            <div style={{ fontSize: 13, color: "#475569" }}>
+              <strong>Document checklist:</strong> {result.actionPlan.checklist.join(" • ")}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+addPropertyControls(BuildHealthyMatcher, {
+  apiBaseUrl: {
+    type: ControlType.String,
+    title: "Worker API URL",
+    defaultValue: "https://build-healthy-api.your-subdomain.workers.dev",
+  },
+  accentColor: {
+    type: ControlType.Color,
+    title: "Accent Color",
+    defaultValue: "#0F766E",
+  },
+  defaultState: {
+    type: ControlType.String,
+    title: "Default State",
+    defaultValue: "TX",
+  },
+  defaultZip: {
+    type: ControlType.String,
+    title: "Default ZIP",
+    defaultValue: "78702",
+  },
+});
+```
+
+---
+
+## 8. Quickstart Deployment Order
+
+1. **Rotate Framer API Key & Sync Phase 1 Directory:**
+   ```bash
+   cd framer-sync && npm install
+   # Create .env with:
+   # FRAMER_PROJECT_URL="https://framer.com/projects/Gallery-Framer-Directory-Template-copy--Mc5K5OcLmJND87QmNRpY-hABBI"
+   # FRAMER_API_KEY="fr_your_rotated_key"
+   # FRAMER_COLLECTION_NAME="Resources"
+   npm run sync
+   ```
+2. **Stand up Cloudflare Worker + D1 Backend:**
+   ```bash
+   cd worker && npm install
+   npx wrangler d1 create build-healthy-db
+   # Paste the returned database_id into wrangler.toml
+   npx wrangler d1 execute build-healthy-db --remote --file=./schema.sql
+   npx wrangler d1 execute build-healthy-db --remote --file=./seed.sql
+   npx wrangler secret put ANTHROPIC_API_KEY
+   npm run deploy
+   ```
+3. **Wire Framer Frontend:**
+   - Open your light-mode Framer project, add `BuildHealthyMatcher.tsx` as a Code Component, set **Worker API URL** in the right-hand properties panel to your deployed `workers.dev` URL, and publish.
+4. **Add CrewAI Multi-Agent Service (Phase 2 Upgrade):**
+   - Deploy `agents/` (`uvicorn api:app --host 0.0.0.0 --port 8080`) on CrewAI AMP / Fly.io / Cloud Run, then run:
+     ```bash
+     npx wrangler secret put CREWAI_API_URL
+     npx wrangler secret put CREWAI_API_TOKEN
+     ```
+
+If you'd like to share your **target city/state** and the exact **CMS collection name** inside your Framer template, I can generate an expanded `seed.sql` + HRSA FQHC CSV importer tailored to that region.
+
+---
+
+## You
+
+use websearch to copy this template: https://framer.com/projects/Gallery-Framer-Directory-Template
+
+---
+
+## AI Studio
+
+### What Web Search Found (and What It Cannot Access)
+
+1. **`https://framer.com/projects/Gallery-Framer-Directory-Template` is not publicly accessible or indexed.** Framer workspace URLs require a project ID hash (`--<projectId>`) and an authenticated session, so web search cannot read or export raw canvas nodes from that direct `/projects/` URL.
+2. **Web search *did* find the public Framer Marketplace template it corresponds to:** **[Gallery — Free Website Template for Framer](https://www.framer.com/marketplace/templates/gallery/)** by Charu Consul (`@charuconsul`), which offers a **"Remix for Free"** button directly into your Framer account.
+
+From the Marketplace listing, the **Gallery** template consists of:
+- **Layout & Theme:** Clean grid layout with dynamic filtering and auto Light/Dark mode.
+- **15 Prebuilt Pages & CMS Collections:**
+  - `Home` (hero + dynamic filter bar + card grid)
+  - `Cafe Pages (CMS)` → *repurpose for **Clinics & Programs***
+  - `Category Index` & `Category Pages (CMS)` → *e.g. FQHC, Free Clinic, Charity Care, Insurance*
+  - `Locations Index` & `Location Pages (CMS)` → *e.g. Cities / ZIPs / States*
+  - `Theme Index` & `Theme Pages (CMS)` → *e.g. Uninsured, Medical Debt Relief, Dental, Rx*
+  - `Blog Index` & `Blog Pages (CMS)` → *e.g. FPL & Medicaid Guides*
+  - `About`, `Submit`, `Thank You`, `Legal Pages CMS` (Privacy, Terms, Disclaimer), and `404`
+
+---
+
+## Option A: Copy It Directly in Framer (1 Click)
+
+Since you already have a copy in your first prompt (`Gallery-Framer-Directory-Template-copy--Mc5K5OcLmJND87QmNRpY-hABBI`), or if you want a fresh copy:
+1. Open the Framer Marketplace and search **"Gallery"** by **Charu Consul** (under *Free Directory Templates*).
+2. Click **Remix for Free** to duplicate the entire 15-page CMS project into your workspace.
+3. In `framer-sync/sync.ts` (from the previous step), set `FRAMER_COLLECTION_NAME` to match the template's main listing collection (e.g., `Cafes` or rename it to `Clinics`).
+
+---
+
+## Option B: Replicated Light-Mode Code Copy (`frontend/`)
+
+Below is a clean **React + Vite (Light-Mode) copy** of the **Gallery** directory template structure—recreating its grid layout, dynamic **Category / Location / Theme** filtering, listing detail view, **Submit** form, and **AI Document Matcher** tab—wired straight to your Cloudflare Worker (`/api/directory` and `/api/match`).
+
+### 1. `frontend/package.json`
+```json
+{
+  "name": "build-healthy-directory-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.0.5"
+  }
+}
+```
+
+### 2. `frontend/index.html`
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Build Healthy — Free & Sliding-Scale Care Directory</title>
+  </head>
+  <body style="margin:0;background:#ffffff;color:#0f172a;">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+```
+
+### 3. `frontend/src/styles.css` (Light-Mode Gallery Grid System)
+```css
+:root {
+  --bg: #ffffff;
+  --surface: #f8fafc;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --accent: #0f766e;
+  --accent-soft: #ccfbf1;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.container {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+
+.nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 64px;
+  gap: 16px;
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.nav-links {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pill-btn {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pill-btn.active {
+  background: var(--text);
+  color: #ffffff;
+  border-color: var(--text);
+}
+
+.pill-btn.accent {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+.hero {
+  padding: 56px 0 32px;
+  border-bottom: 1px solid var(--border);
+}
+
+.hero h1 {
+  margin: 12px 0;
+  font-size: clamp(28px, 4vw, 44px);
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  max-width: 760px;
+}
+
+.hero p {
+  margin: 0;
+  color: var(--muted);
+  max-width: 640px;
+  font-size: 16px;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 20px 0;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.input {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 20px;
+  padding-bottom: 64px;
+}
+
+.card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  cursor: pointer;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+.tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.tag.teal {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.modal {
+  background: var(--bg);
+  border-radius: 20px;
+  max-width: 640px;
+  width: 100%;
+  padding: 28px;
+  border: 1px solid var(--border);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.footer {
+  border-top: 1px solid var(--border);
+  padding: 28px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+```
+
+### 4. `frontend/src/App.tsx`
+```tsx
+import React, { useEffect, useMemo, useState } from "react";
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8787";
+
+type View = "directory" | "match" | "submit" | "about";
+
+interface Clinic {
+  id: number;
+  slug: string;
+  name: string;
+  type: "fqhc" | "free_clinic" | "charity_care";
+  city: string;
+  state: string;
+  zip: string;
+  sliding_scale_max_fpl: number;
+  fee_summary: string;
+  services: string[];
+  languages: string[];
+  docs_required: string;
+  phone: string;
+  website: string;
+  last_verified_at: string;
+}
+
+const TYPE_LABELS: Record<string, string> = {
+  all: "All Categories",
+  fqhc: "FQHC Clinic",
+  free_clinic: "Free Clinic",
+  charity_care: "Hospital Charity Care",
+};
+
+export default function App() {
+  const [view, setView] = useState<View>("directory");
+  const [clinics, setClinics] = useState<Clinic[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("all");
+  const [locationFilter, setLocationFilter] = useState("all");
+  const [selected, setSelected] = useState<Clinic | null>(null);
+
+  // Phase 2 Document Matcher state
+  const [docText, setDocText] = useState("");
+  const [income, setIncome] = useState("24000");
+  const [household, setHousehold] = useState("1");
+  const [stateCode, setStateCode] = useState("TX");
+  const [zipCode, setZipCode] = useState("78702");
+  const [hasBill, setHasBill] = useState(false);
+  const [matchResult, setMatchResult] = useState<any>(null);
+  const [matching, setMatching] = useState(false);
+
+  // Submit form state (mirrors Gallery's Submit -> Thank You flow)
+  const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    async function load() {
+      setLoading(true);
+      try {
+        const res = await fetch(`${API_BASE}/api/directory`);
+        const data = await res.json();
+        setClinics(data.clinics || []);
+      } catch {
+        setClinics([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, []);
+
+  const locations = useMemo(() => {
+    const unique = Array.from(new Set(clinics.map((c) => `${c.city}, ${c.state}`)));
+    return ["all", ...unique];
+  }, [clinics]);
+
+  const filtered = useMemo(() => {
+    return clinics.filter((c) => {
+      if (category !== "all" && c.type !== category) return false;
+      if (locationFilter !== "all" && `${c.city}, ${c.state}` !== locationFilter) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const hay = `${c.name} ${c.city} ${c.zip} ${c.services.join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [clinics, category, locationFilter, search]);
+
+  async function runMatch(e: React.FormEvent) {
+    e.preventDefault();
+    setMatching(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/match`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documentText: docText,
+          annualIncomeUsd: Number(income) || 0,
+          householdSize: Number(household) || 1,
+          state: stateCode.toUpperCase(),
+          zip: zipCode,
+          hasMedicalBill: hasBill,
+        }),
+      });
+      setMatchResult(await res.json());
+    } finally {
+      setMatching(false);
+    }
+  }
+
+  return (
+    <div>
+      <header className="nav">
+        <div className="container nav-inner">
+          <div className="brand" onClick={() => setView("directory")}>
+            <span style={{ color: "var(--accent)" }}>●</span> Build Healthy
+          </div>
+          <nav className="nav-links">
+            <button
+              className={`pill-btn ${view === "directory" ? "active" : ""}`}
+              onClick={() => setView("directory")}
+            >
+              Directory
+            </button>
+            <button
+              className={`pill-btn ${view === "match" ? "accent" : ""}`}
+              onClick={() => setView("match")}
+            >
+              AI Document Matcher
+            </button>
+            <button
+              className={`pill-btn ${view === "submit" ? "active" : ""}`}
+              onClick={() => {
+                setSubmitted(false);
+                setView("submit");
+              }}
+            >
+              Submit a Clinic
+            </button>
+            <button
+              className={`pill-btn ${view === "about" ? "active" : ""}`}
+              onClick={() => setView("about")}
+            >
+              About
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      <main className="container">
+        {view === "directory" && (
+          <>
+            <section className="hero">
+              <span className="tag teal">Phase 1 Directory • Light Mode</span>
+              <h1>Free & Sliding-Scale Care, Filtered for Real Budgets.</h1>
+              <p>
+                Browse verified community health centers, free clinics, and hospital charity care—or
+                switch to the AI Document Matcher to match a pay stub or medical bill automatically.
+              </p>
+            </section>
+
+            <section className="filter-bar">
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {Object.entries(TYPE_LABELS).map(([key, label]) => (
+                  <button
+                    key={key}
+                    className={`pill-btn ${category === key ? "active" : ""}`}
+                    onClick={() => setCategory(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <select
+                  className="input"
+                  value={locationFilter}
+                  onChange={(e) => setLocationFilter(e.target.value)}
+                >
+                  {locations.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {loc === "all" ? "All Locations" : loc}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="input"
+                  placeholder="Search clinic, ZIP, or service..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  style={{ minWidth: 220 }}
+                />
+              </div>
+            </section>
+
+            {loading ? (
+              <p style={{ color: "var(--muted)", paddingBottom: 48 }}>Loading directory...</p>
+            ) : (
+              <section className="grid">
+                {filtered.map((c) => (
+                  <article key={c.id} className="card" onClick={() => setSelected(c)}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                      <span className="tag teal">{TYPE_LABELS[c.type] || c.type}</span>
+                      <span className="tag">
+                        {c.city}, {c.state} {c.zip}
+                      </span>
+                    </div>
+                    <h3 style={{ margin: "4px 0 0", fontSize: 18 }}>{c.name}</h3>
+                    <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+                      {c.fee_summary}
+                    </p>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto" }}>
+                      {c.services.slice(0, 3).map((s) => (
+                        <span key={s} className="tag">
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  </article>
+                ))}
+              </section>
+            )}
+          </>
+        )}
+
+        {view === "match" && (
+          <section style={{ padding: "40px 0 64px", maxWidth: 820 }}>
+            <span className="tag teal">Phase 2 AI Agent • Privacy-First</span>
+            <h1 style={{ margin: "10px 0 8px", fontSize: 32 }}>Match Your Documents</h1>
+            <p style={{ color: "var(--muted)", marginBottom: 24 }}>
+              Paste text from a pay stub, W-2, or medical bill. Identifiers like SSNs and account
+              numbers are scrubbed before matching and never saved.
+            </p>
+
+            <form
+              onSubmit={runMatch}
+              style={{
+                border: "1px solid var(--border)",
+                borderRadius: 16,
+                padding: 20,
+                display: "grid",
+                gap: 14,
+              }}
+            >
+              <textarea
+                className="input"
+                rows={4}
+                placeholder="Paste document text (optional)..."
+                value={docText}
+                onChange={(e) => setDocText(e.target.value)}
+              />
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+                  gap: 10,
+                }}
+              >
+                <input
+                  className="input"
+                  type="number"
+                  value={income}
+                  onChange={(e) => setIncome(e.target.value)}
+                  placeholder="Annual Income ($)"
+                />
+                <input
+                  className="input"
+                  type="number"
+                  min={1}
+                  value={household}
+                  onChange={(e) => setHousehold(e.target.value)}
+                  placeholder="Household Size"
+                />
+                <input
+                  className="input"
+                  maxLength={2}
+                  value={stateCode}
+                  onChange={(e) => setStateCode(e.target.value)}
+                  placeholder="State"
+                />
+                <input
+                  className="input"
+                  value={zipCode}
+                  onChange={(e) => setZipCode(e.target.value)}
+                  placeholder="ZIP"
+                />
+              </div>
+              <label style={{ fontSize: 14, display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={hasBill}
+                  onChange={(e) => setHasBill(e.target.checked)}
+                />
+                Include hospital bill forgiveness / charity care options
+              </label>
+              <button type="submit" className="pill-btn accent" disabled={matching}>
+                {matching ? "Matching..." : "Run Personalized Match"}
+              </button>
+            </form>
+
+            {matchResult && (
+              <div style={{ marginTop: 24, display: "grid", gap: 16 }}>
+                <div className="card" style={{ cursor: "default" }}>
+                  <strong>Estimated {matchResult.profile?.fplPercent}% Federal Poverty Level</strong>
+                  <p style={{ margin: 0, fontSize: 14, color: "var(--muted)" }}>
+                    {matchResult.actionPlan?.agentSummary}
+                  </p>
+                </div>
+                {(matchResult.clinics || []).map((c: any) => (
+                  <div key={c.id} className="card" style={{ cursor: "default" }}>
+                    <strong>{c.name}</strong>
+                    <div style={{ fontSize: 13 }}>{c.fee_summary}</div>
+                    <div style={{ fontSize: 12, color: "var(--accent)" }}>
+                      {(c.matchReasons || []).join(" • ")}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {view === "submit" && (
+          <section style={{ padding: "40px 0 64px", maxWidth: 560 }}>
+            <h1>Submit a Clinic or Program</h1>
+            {submitted ? (
+              <div className="card" style={{ cursor: "default" }}>
+                <strong>Thank you!</strong>
+                <p style={{ margin: 0, color: "var(--muted)" }}>
+                  Your submission has been queued for navigator verification before publishing.
+                </p>
+              </div>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setSubmitted(true);
+                }}
+                style={{ display: "grid", gap: 12 }}
+              >
+                <input className="input" required placeholder="Clinic or Program Name" />
+                <input className="input" required placeholder="City, State, ZIP" />
+                <input className="input" required placeholder="Sliding-Scale Max FPL (e.g. 200%)" />
+                <input className="input" placeholder="Website or Phone" />
+                <button type="submit" className="pill-btn accent">
+                  Submit for Verification
+                </button>
+              </form>
+            )}
+          </section>
+        )}
+
+        {view === "about" && (
+          <section style={{ padding: "40px 0 64px", maxWidth: 680 }}>
+            <h1>About Build Healthy</h1>
+            <p style={{ color: "var(--muted)" }}>
+              Build Healthy helps uninsured, underinsured, and cost-burdened households find
+              verified sliding-scale clinics, hospital charity care, and subsidized insurance
+              without exposing private financial or medical records.
+            </p>
+          </section>
+        )}
+      </main>
+
+      {selected && (
+        <div className="modal-backdrop" onClick={() => setSelected(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <span className="tag teal">{TYPE_LABELS[selected.type] || selected.type}</span>
+            <h2 style={{ margin: "10px 0 6px" }}>{selected.name}</h2>
+            <p style={{ margin: "0 0 14px", color: "var(--muted)", fontSize: 14 }}>
+              {selected.city}, {selected.state} {selected.zip} • Verified {selected.last_verified_at}
+            </p>
+            <p>
+              <strong>Cost & Sliding Scale:</strong> {selected.fee_summary}
+            </p>
+            <p>
+              <strong>What to Bring:</strong> {selected.docs_required}
+            </p>
+            <p>
+              <strong>Services:</strong> {selected.services.join(", ")}
+            </p>
+            <p>
+              <strong>Languages:</strong> {selected.languages.join(", ")}
+            </p>
+            <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
+              <a
+                className="pill-btn accent"
+                href={selected.website}
+                target="_blank"
+                rel="noreferrer"
+                style={{ textDecoration: "none" }}
+              >
+                Visit Website
+              </a>
+              <span className="pill-btn">Call {selected.phone}</span>
+              <button className="pill-btn" onClick={() => setSelected(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <footer className="footer">
+        <div className="container">
+          Build Healthy • Informational directory only, not medical or legal advice.
+        </div>
+      </footer>
+    </div>
+  );
+}
+```
+
+### 5. `frontend/src/main.tsx`
+```tsx
+import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App";
+import "./styles.css";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
+```
+
+### Run Locally Against Your Cloudflare Worker
+```bash
+# Terminal 1 (Backend)
+cd worker && npm run db:init && npm run dev
+
+# Terminal 2 (Frontend)
+cd frontend && npm install && npm run dev
+```
+
+If you want to remix directly inside Framer instead, search **"Gallery" by Charu Consul** on the Framer Marketplace and click **Remix for Free**, or paste your project's public `.framer.website` preview URL if you'd like me to inspect its live DOM/CSS tokens.
+
+---
+
+## You
+
+just use this template: https://velmoraine.framer.website/
+
+---
+
+## AI Studio
+
+Web search confirmed the live structure and Marketplace listing for **`https://velmoraine.framer.website/`** (**Velmoraine** by B.B Nicholas — Free Framer template).
+
+### What `velmoraine.framer.website` Contains
+- **Aesthetic:** Editorial, refined typography, generous whitespace, luxury-minimalist light surfaces, and high-trust layout hierarchy.
+- **Navigation & Pages:** `Home`, `Services`, `Properties` (listings), `Property Details` (gallery, specs, and inquiry), `About`, `Agents` (team highlights), `FAQ`, and `Contact` (`Get in Touch`).
+- **Tagline & Tone:** *"Considered real estate. Personal guidance. A better move."* + *"If your question is not here, our team is always happy to talk it through."*.
+
+---
+
+### How to Map Velmoraine → Build Healthy
+
+| Velmoraine Section | Build Healthy Equivalent | Backend Hook |
+| :--- | :--- | :--- |
+| **Hero** (*Exceptional Homes. Considered Real Estate.*) | **Affordable Care. Personal Guidance.** | Links to Directory & AI Matcher |
+| **Properties** (Featured Listings) | **Clinics & Coverage Directory** (FQHCs, Free Clinics, Charity Care) | `GET /api/directory` |
+| **Property Details** (Specs + Inquiry) | **Clinic Details** (FPL cap, fees, languages, docs to bring, phone) | D1 `clinics` table |
+| **Services** | **3 Access Pillars** (Document Check, Sliding-Scale Match, Bill Relief) | Deterministic FPL engine |
+| **About & Agents** | **Privacy Pledge & Community Navigators** | PII scrubber (`redact.ts`) |
+| **FAQ & Contact / Viewing Inquiry** | **Eligibility FAQ + AI Document Matcher** (pay stub / bill intake) | `POST /api/match` |
+
+---
+
+### Option 1: Use Velmoraine Directly in Framer
+1. Open the **[Velmoraine Marketplace page](https://www.framer.com/marketplace/templates/velmoraine/)** and click **Remix for Free**.
+2. Point `framer-sync/sync.ts` (from the first response) to your remixed Velmoraine `FRAMER_PROJECT_URL` and map the **Properties** CMS collection fields (`Name`, `Category`, `City`, `ZIP`, `Fee Summary`, `Documents Required`, `Website`) to your clinics.
+3. Drop `BuildHealthyMatcher.tsx` onto Velmoraine's **Contact / Private Viewing** section so patients can upload/paste a pay stub or hospital bill right on the page.
+
+---
+
+### Option 2: Ready-to-Run Velmoraine-Styled Web App (`frontend/`)
+
+Replace `frontend/index.html`, `frontend/src/styles.css`, and `frontend/src/App.tsx` with the code below to mirror Velmoraine's editorial serif + sans typography, warm alabaster light-mode palette, navigation bar, property-style clinic cards, detail modal, services, navigators, FAQ, and integrated AI Document Matcher—wired to your Cloudflare Worker.
+
+#### `frontend/index.html`
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Build Healthy | Accessible Care. Considered Guidance.</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+```
+
+#### `frontend/src/styles.css`
+```css
+:root {
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --surface-alt: #f3f1ec;
+  --border: #e5e1d8;
+  --text: #1c1917;
+  --muted: #57534e;
+  --accent: #1f4e46;
+  --accent-soft: #e6f0ee;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.6;
+}
+
+h1, h2, h3, .serif {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+.container {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 28px;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(250, 249, 246, 0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.header-inner {
+  height: 74px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.logo {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.nav a {
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.nav a:hover {
+  color: var(--text);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 22px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid var(--text);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: none;
+  transition: all 0.18s ease;
+}
+
+.btn.primary {
+  background: var(--text);
+  color: #faf9f6;
+}
+
+.btn.accent {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.btn:hover {
+  opacity: 0.88;
+}
+
+.section {
+  padding: 84px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 48px;
+  align-items: end;
+}
+
+@media (max-width: 860px) {
+  .hero-grid,
+  .split {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.hero-title {
+  font-size: clamp(40px, 5.6vw, 66px);
+  line-height: 1.04;
+  margin: 14px 0 20px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 24px;
+}
+
+.listing-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.listing-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px rgba(28, 25, 23, 0.06);
+}
+
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+
+.badge.teal {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px;
+  align-items: start;
+}
+
+.faq-item {
+  border-top: 1px solid var(--border);
+  padding: 18px 0;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(28, 25, 23, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 60;
+}
+
+.modal {
+  background: var(--surface);
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  max-width: 660px;
+  width: 100%;
+  padding: 32px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+```
+
+#### `frontend/src/App.tsx`
+```tsx
+import React, { useEffect, useMemo, useState } from "react";
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8787";
+
+interface Clinic {
+  id: number;
+  slug: string;
+  name: string;
+  type: "fqhc" | "free_clinic" | "charity_care";
+  city: string;
+  state: string;
+  zip: string;
+  sliding_scale_max_fpl: number;
+  fee_summary: string;
+  services: string[];
+  languages: string[];
+  docs_required: string;
+  phone: string;
+  website: string;
+  last_verified_at: string;
+}
+
+const CATEGORY_LABEL: Record<string, string> = {
+  all: "All Clinics & Relief",
+  fqhc: "FQHC Clinic",
+  free_clinic: "Free Clinic",
+  charity_care: "Hospital Charity Care",
+};
+
+const FAQS = [
+  {
+    q: "What documents do I need to use the matcher?",
+    a: "You can paste text from a pay stub, W-2, tax summary, Medicaid/Marketplace notice, or hospital bill—or skip uploading and enter your household size and income directly.",
+  },
+  {
+    q: "Are my personal details stored?",
+    a: "No. Social Security numbers, birthdates, and account IDs are automatically scrubbed before analysis, and uploaded text is never saved to a database.",
+  },
+  {
+    q: "How do sliding-scale discounts work?",
+    a: "Federally Qualified Health Centers (FQHCs) and nonprofit hospitals adjust fees based on your household Federal Poverty Level (FPL), often down to $0–$20 per visit.",
+  },
+];
+
+export default function App() {
+  const [clinics, setClinics] = useState<Clinic[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [category, setCategory] = useState("all");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<Clinic | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  // Phase 2 Matcher State
+  const [docText, setDocText] = useState("");
+  const [annualIncome, setAnnualIncome] = useState("24000");
+  const [householdSize, setHouseholdSize] = useState("1");
+  const [stateCode, setStateCode] = useState("TX");
+  const [zipCode, setZipCode] = useState("78702");
+  const [hasBill, setHasBill] = useState(false);
+  const [hasChildren, setHasChildren] = useState(false);
+  const [matching, setMatching] = useState(false);
+  const [matchResult, setMatchResult] = useState<any>(null);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/api/directory`)
+      .then((r) => r.json())
+      .then((d) => setClinics(d.clinics || []))
+      .catch(() => setClinics([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const filtered = useMemo(() => {
+    return clinics.filter((c) => {
+      if (category !== "all" && c.type !== category) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const hay = `${c.name} ${c.city} ${c.zip} ${c.services.join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [clinics, category, search]);
+
+  async function handleMatch(e: React.FormEvent) {
+    e.preventDefault();
+    setMatching(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/match`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documentText: docText,
+          annualIncomeUsd: Number(annualIncome) || 0,
+          householdSize: Number(householdSize) || 1,
+          state: stateCode.toUpperCase(),
+          zip: zipCode,
+          hasMedicalBill: hasBill,
+          hasChildren,
+        }),
+      });
+      setMatchResult(await res.json());
+    } finally {
+      setMatching(false);
+    }
+  }
+
+  return (
+    <div>
+      {/* Velmoraine-style Editorial Header */}
+      <header className="header">
+        <div className="container header-inner">
+          <a href="#home" className="logo">
+            Build Healthy
+          </a>
+          <nav className="nav">
+            <a href="#home">Home</a>
+            <a href="#services">Services</a>
+            <a href="#clinics">Clinics</a>
+            <a href="#about">About</a>
+            <a href="#faq">FAQ</a>
+            <a href="#match" className="btn primary">
+              Match Your Docs
+            </a>
+          </nav>
+        </div>
+      </header>
+
+      {/* Hero Section */}
+      <section id="home" className="section">
+        <div className="container hero-grid">
+          <div>
+            <span className="eyebrow">Build Healthy • Health Access Directory</span>
+            <h1 className="hero-title">
+              Considered care. Personal guidance. A healthier move.
+            </h1>
+            <p style={{ color: "var(--muted)", maxWidth: 560, fontSize: 16 }}>
+              Explore verified free and sliding-scale clinics, or let our privacy-first AI
+              read your pay stub, denial letter, or hospital bill to calculate your exact
+              eligibility.
+            </p>
+            <div style={{ display: "flex", gap: 12, marginTop: 28, flexWrap: "wrap" }}>
+              <a href="#clinics" className="btn primary">
+                Explore Clinics
+              </a>
+              <a href="#match" className="btn">
+                Analyze My Documents
+              </a>
+            </div>
+          </div>
+
+          <div
+            style={{
+              background: "var(--surface)",
+              border: "1px solid var(--border)",
+              borderRadius: 18,
+              padding: 28,
+            }}
+          >
+            <span className="eyebrow">How It Works</span>
+            <h3 style={{ fontSize: 28, margin: "8px 0 12px" }}>
+              Two phases, one simple path to affordable care.
+            </h3>
+            <p style={{ margin: "0 0 12px", fontSize: 14, color: "var(--muted)" }}>
+              <strong>1. Searchable Directory:</strong> Filter local FQHCs, free clinics, and
+              hospital charity care by ZIP and sliding-scale cap.
+            </p>
+            <p style={{ margin: 0, fontSize: 14, color: "var(--muted)" }}>
+              <strong>2. Private AI Intake:</strong> Scrub personal IDs automatically, compute
+              your % FPL, and receive a step-by-step intake checklist.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Featured Clinics (Velmoraine "Properties" Grid) */}
+      <section id="clinics" className="section">
+        <div className="container">
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "flex-end",
+              flexWrap: "wrap",
+              gap: 20,
+              marginBottom: 28,
+            }}
+          >
+            <div>
+              <span className="eyebrow">Featured Directory</span>
+              <h2 style={{ fontSize: 40, margin: "6px 0 0" }}>
+                Distinguished Clinics & Relief Programs
+              </h2>
+            </div>
+
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <select
+                className="select"
+                style={{ width: "auto" }}
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                {Object.entries(CATEGORY_LABEL).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <input
+                className="input"
+                style={{ width: 240 }}
+                placeholder="Search city, ZIP, or service..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {loading ? (
+            <p style={{ color: "var(--muted)" }}>Loading directory...</p>
+          ) : (
+            <div className="grid-3">
+              {filtered.map((c) => (
+                <article
+                  key={c.id}
+                  className="listing-card"
+                  onClick={() => setSelected(c)}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <span className="badge teal">{CATEGORY_LABEL[c.type] || c.type}</span>
+                    <span className="badge">Up to {c.sliding_scale_max_fpl}% FPL</span>
+                  </div>
+                  <h3 style={{ fontSize: 24, margin: "4px 0 0" }}>{c.name}</h3>
+                  <div style={{ fontSize: 13, color: "var(--muted)" }}>
+                    {c.city}, {c.state} {c.zip}
+                  </div>
+                  <p style={{ margin: 0, fontSize: 14 }}>{c.fee_summary}</p>
+                  <div style={{ marginTop: "auto", paddingTop: 8, fontSize: 13, color: "var(--accent)", fontWeight: 500 }}>
+                    View clinic details →
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Services (Velmoraine 3-Pillar Guidance Section) */}
+      <section id="services" className="section">
+        <div className="container">
+          <span className="eyebrow">Tailored Guidance</span>
+          <h2 style={{ fontSize: 40, margin: "6px 0 32px" }}>Our Care Navigation Services</h2>
+          <div className="grid-3">
+            {[
+              {
+                title: "Income & Document Review",
+                desc: "Extract household income and bill context from pay stubs, tax returns, or EOBs with automatic PII redaction.",
+              },
+              {
+                title: "Sliding-Scale Clinic Matching",
+                desc: "Deterministic Federal Poverty Level scoring matches you to FQHCs and free clinics you genuinely qualify for.",
+              },
+              {
+                title: "Charity Care & Coverage",
+                desc: "Surface 501(r) hospital bill forgiveness programs alongside Medicaid, CHIP, and ACA Cost-Sharing Reductions.",
+              },
+            ].map((s) => (
+              <div
+                key={s.title}
+                style={{
+                  background: "var(--surface)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 16,
+                  padding: 28,
+                }}
+              >
+                <h3 style={{ fontSize: 26, margin: "0 0 10px" }}>{s.title}</h3>
+                <p style={{ margin: 0, fontSize: 14, color: "var(--muted)" }}>{s.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* About & Privacy Split */}
+      <section id="about" className="section">
+        <div className="container split">
+          <div>
+            <span className="eyebrow">About Build Healthy</span>
+            <h2 style={{ fontSize: 40, margin: "8px 0 16px" }}>
+              Built for uninsured, underinsured, and cost-burdened households.
+            </h2>
+            <p style={{ color: "var(--muted)", margin: 0 }}>
+              Navigating sliding-scale discounts and hospital financial assistance shouldn't
+              require deciphering policy jargon. Build Healthy pairs verified local clinic data
+              with deterministic eligibility rules so nothing is guessed.
+            </p>
+          </div>
+          <div
+            style={{
+              background: "var(--surface)",
+              border: "1px solid var(--border)",
+              borderRadius: 16,
+              padding: 28,
+            }}
+          >
+            <span className="eyebrow">Community Navigators</span>
+            <h3 style={{ fontSize: 26, margin: "8px 0 12px" }}>
+              Human-Verified & Ephemeral by Design
+            </h3>
+            <p style={{ margin: 0, fontSize: 14, color: "var(--muted)" }}>
+              Every listing tracks its verification date and required intake paperwork. When you
+              analyze a document, SSNs and member IDs are stripped at the edge before AI
+              processing and discarded immediately afterward.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Phase 2 AI Document Matcher (Velmoraine Contact / Inquiry Section) */}
+      <section id="match" className="section">
+        <div className="container split">
+          <div>
+            <span className="eyebrow">Private Intake • Phase 2 Agent</span>
+            <h2 style={{ fontSize: 42, margin: "8px 0 14px" }}>
+              Match your documents to clinics & coverage.
+            </h2>
+            <p style={{ color: "var(--muted)", marginBottom: 20 }}>
+              Paste text from a pay stub, tax summary, or medical bill—or enter your numbers
+              directly for an instant personalized plan.
+            </p>
+
+            {matchResult && (
+              <div
+                style={{
+                  background: "var(--surface)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 16,
+                  padding: 22,
+                  display: "grid",
+                  gap: 12,
+                }}
+              >
+                <strong>
+                  Estimated {matchResult.profile?.fplPercent}% FPL (PII scrubbed:{" "}
+                  {matchResult.privacy?.redactionsApplied})
+                </strong>
+                <p style={{ margin: 0, fontSize: 14, color: "var(--muted)" }}>
+                  {matchResult.actionPlan?.agentSummary}
+                </p>
+                {(matchResult.clinics || []).slice(0, 3).map((c: any) => (
+                  <div
+                    key={c.id}
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      background: "var(--bg)",
+                      border: "1px solid var(--border)",
+                    }}
+                  >
+                    <strong>{c.name}</strong>
+                    <div style={{ fontSize: 13 }}>{c.fee_summary}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <form
+            onSubmit={handleMatch}
+            style={{
+              background: "var(--surface)",
+              border: "1px solid var(--border)",
+              borderRadius: 18,
+              padding: 28,
+              display: "grid",
+              gap: 14,
+            }}
+          >
+            <textarea
+              className="textarea"
+              rows={4}
+              placeholder="Paste pay stub, denial letter, or hospital bill text (optional)..."
+              value={docText}
+              onChange={(e) => setDocText(e.target.value)}
+            />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <input
+                className="input"
+                type="number"
+                value={annualIncome}
+                onChange={(e) => setAnnualIncome(e.target.value)}
+                placeholder="Annual Income ($)"
+              />
+              <input
+                className="input"
+                type="number"
+                min={1}
+                value={householdSize}
+                onChange={(e) => setHouseholdSize(e.target.value)}
+                placeholder="Household Size"
+              />
+              <input
+                className="input"
+                maxLength={2}
+                value={stateCode}
+                onChange={(e) => setStateCode(e.target.value)}
+                placeholder="State (e.g. TX)"
+              />
+              <input
+                className="input"
+                value={zipCode}
+                onChange={(e) => setZipCode(e.target.value)}
+                placeholder="ZIP Code"
+              />
+            </div>
+            <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 8 }}>
+              <input
+                type="checkbox"
+                checked={hasBill}
+                onChange={(e) => setHasBill(e.target.checked)}
+              />
+              I have an unpaid medical or hospital bill
+            </label>
+            <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 8 }}>
+              <input
+                type="checkbox"
+                checked={hasChildren}
+                onChange={(e) => setHasChildren(e.target.checked)}
+              />
+              Children under 19 in household
+            </label>
+            <button type="submit" className="btn accent" disabled={matching}>
+              {matching ? "Analyzing & Matching..." : "Get Personalized Matches"}
+            </button>
+          </form>
+        </div>
+      </section>
+
+      {/* FAQ Section (Mirrors Velmoraine FAQ) */}
+      <section id="faq" className="section">
+        <div className="container split">
+          <div>
+            <span className="eyebrow">Frequently Asked</span>
+            <h2 style={{ fontSize: 40, margin: "8px 0 12px" }}>
+              The essentials of finding care and sliding-scale relief.
+            </h2>
+            <p style={{ color: "var(--muted)" }}>
+              If your question is not here, use the matcher above or contact a local community
+              health navigator.
+            </p>
+          </div>
+          <div>
+            {FAQS.map((item, idx) => (
+              <div key={item.q} className="faq-item">
+                <button
+                  onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    cursor: "pointer",
+                    fontSize: 16,
+                    fontWeight: 500,
+                    color: "var(--text)",
+                    display: "flex",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  {item.q}
+                  <span>{openFaq === idx ? "−" : "+"}</span>
+                </button>
+                {openFaq === idx && (
+                  <p style={{ margin: "10px 0 0", fontSize: 14, color: "var(--muted)" }}>
+                    {item.a}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Clinic Detail Modal (Velmoraine "Property Details") */}
+      {selected && (
+        <div className="modal-backdrop" onClick={() => setSelected(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <span className="badge teal">{CATEGORY_LABEL[selected.type] || selected.type}</span>
+            <h2 style={{ fontSize: 34, margin: "10px 0 4px" }}>{selected.name}</h2>
+            <p style={{ margin: "0 0 18px", fontSize: 14, color: "var(--muted)" }}>
+              {selected.city}, {selected.state} {selected.zip} • Verified {selected.last_verified_at}
+            </p>
+            <p>
+              <strong>Sliding Scale & Fees:</strong> {selected.fee_summary}
+            </p>
+            <p>
+              <strong>Documents Required:</strong> {selected.docs_required}
+            </p>
+            <p>
+              <strong>Services:</strong> {selected.services.join(", ")}
+            </p>
+            <p>
+              <strong>Languages:</strong> {selected.languages.join(", ")}
+            </p>
+            <div style={{ display: "flex", gap: 10, marginTop: 22, flexWrap: "wrap" }}>
+              <a
+                className="btn accent"
+                href={selected.website}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Visit Clinic Website
+              </a>
+              <span className="btn">Call {selected.phone}</span>
+              <button className="btn" onClick={() => setSelected(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <footer style={{ padding: "36px 0", fontSize: 13, color: "var(--muted)" }}>
+        <div className="container" style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+          <span>Build Healthy • Community Health Access Directory</span>
+          <span>Informational guidance only; verify final eligibility with clinic intake.</span>
+        </div>
+      </footer>
+    </div>
+  );
+}
+```
+
+### Run Full Stack Locally
+```bash
+# 1. Start Cloudflare Worker + local D1 database
+cd worker && npm install && npm run db:init && npm run dev
+
+# 2. Start Velmoraine-styled Frontend
+cd frontend && npm install && npm run dev
+```

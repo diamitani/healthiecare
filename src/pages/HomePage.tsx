@@ -1,0 +1,480 @@
+import React, { useState } from 'react';
+import {
+  ArrowRight,
+  Bookmark,
+  ChevronDown,
+  Clock,
+  Crosshair,
+  MapPin,
+  Search,
+} from 'lucide-react';
+import { isClinicOpenNow } from '../lib/eligibility.ts';
+import type { Clinic } from '../types/healthie.ts';
+
+const HERO_IMG = '/src/assets/images/hero_chicago_clinic_architecture_1797828292207.jpg';
+const CONSULT_IMG = '/src/assets/images/care_navigation_consultation_1797828292604.jpg';
+const EXTERIOR_IMG = '/src/assets/images/chicago_community_wellness_1797828294422.jpg';
+
+export type PageRoute =
+  | 'home'
+  | 'clinics'
+  | 'clinic_detail'
+  | 'charity_care'
+  | 'insurance'
+  | 'states'
+  | 'companion';
+
+interface HomePageProps {
+  clinics: Clinic[];
+  savedIds: string[];
+  onNavigate: (
+    page: PageRoute,
+    opts?: {
+      zip?: string;
+      clinicSlug?: string;
+      stateCode?: string;
+      viewMode?: 'split' | 'grid' | 'map' | 'index';
+    }
+  ) => void;
+  onToggleSave: (clinicId: string) => void;
+}
+
+const HOME_FAQS = [
+  {
+    q: 'Do I need insurance or an account to use Healthie?',
+    a: 'No. Every clinic listing, map pin, charity care guide, and insurance marketplace listing is completely free and anonymous. No login is required.',
+  },
+  {
+    q: 'What is the difference between a Free Clinic, an FQHC, and Hospital Charity Care?',
+    a: 'Free Clinics provide $0 care for uninsured neighbors meeting income limits (typically up to 200%–250% FPL). Federally Qualified Health Centers (FQHCs) offer sliding-scale fees based on family size and income—often $0–$25—and never turn patients away for inability to pay. Nonprofit and university hospitals offer 501(r) Charity Care that can forgive 50%–100% of emergency and inpatient bills.',
+  },
+  {
+    q: 'How does the upcoming V2 Document Companion fit in?',
+    a: 'Healthie V2 is an upcoming plain-English reading companion designed to semantically read your bills, lab reports, or denial letters, explain what is going on in everyday language, outline financial benefit routes, and help you write clear notes to send or bring to your provider ahead of a visit.',
+  },
+  {
+    q: 'How are clinic hours and eligibility rules kept up to date?',
+    a: 'Every listing displays its Last Verified date and source attribution (HRSA, Illinois Free Clinic Association, or hospital policy), plus a one-click Report Update button so clinics and neighbors can flag changes immediately.',
+  },
+];
+
+export default function HomePage({
+  clinics,
+  savedIds,
+  onNavigate,
+  onToggleSave,
+}: HomePageProps) {
+  const [heroZip, setHeroZip] = useState('60607');
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [imgErr, setImgErr] = useState<Record<string, boolean>>({});
+
+  // Feature 6 diverse verified clinics (free clinics, FQHCs, and hospital charity care)
+  const featuredClinics = clinics.slice(0, 6);
+
+  function handleHeroSearch(e: React.FormEvent) {
+    e.preventDefault();
+    onNavigate('clinics', { zip: heroZip.trim() || '60607' });
+  }
+
+  return (
+    <div>
+      {/* Velmoraine Editorial Hero */}
+      <section className="border-b border-[#E2DACB] py-14 lg:py-20">
+        <div className="mx-auto max-w-7xl px-6 lg:px-8">
+          <div className="grid grid-cols-1 items-stretch gap-10 lg:grid-cols-12 lg:gap-12">
+            <div className="flex flex-col justify-between lg:col-span-6">
+              <div>
+                <p className="text-xs font-medium text-[#01696f]">
+                  All 50 States &amp; DC · Verified Public Safety-Net Directory
+                </p>
+                <h1 className="mt-3 font-editorial text-5xl font-medium leading-[1.03] tracking-tight text-[#1B2420] sm:text-6xl">
+                  Find Free and affordable health care near you
+                </h1>
+                <p className="mt-5 max-w-xl text-base leading-relaxed text-[#52605A]">
+                  Healthie allows anyone to find affordable health care through its directory of free clinics, sliding-scale facilities, and Charity Care hospital systems.
+                </p>
+              </div>
+
+              <form
+                onSubmit={handleHeroSearch}
+                className="mt-8 rounded-xl border border-[#E2DACB] bg-[#FDFBF6] p-3"
+              >
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52605A]" />
+                    <input
+                      type="text"
+                      value={heroZip}
+                      onChange={(e) => setHeroZip(e.target.value)}
+                      placeholder="Enter ZIP or city (e.g. 60607, Atlanta, 90405)..."
+                      aria-label="Search clinics by ZIP code"
+                      className="min-h-[44px] w-full rounded-lg border border-[#E2DACB] bg-[#F5F1E7]/70 pl-10 pr-3 font-mono text-sm tabular-nums text-[#1B2420] placeholder:font-sans placeholder:text-[#52605A]/70 focus:border-[#01696f] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('clinics', { viewMode: 'index' })}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#E2DACB] bg-[#F5F1E7] px-3.5 text-xs font-medium text-[#1B2420] transition-colors hover:border-[#01696f] whitespace-nowrap"
+                  >
+                    <Crosshair className="h-3.5 w-3.5 text-[#01696f]" />
+                    Full Index
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#01696f] px-5 text-sm font-medium text-[#FDFBF6] transition-colors hover:bg-[#015156] whitespace-nowrap"
+                  >
+                    Search Clinics
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div className="flex flex-col lg:col-span-6">
+              <div className="relative flex-1 overflow-hidden rounded-xl border border-[#E2DACB] bg-[#E8E1D3]">
+                {!imgErr.hero ? (
+                  <img
+                    src={HERO_IMG}
+                    alt="Sunlit modern community health center atrium with warm limestone walls, oak benches, and deep teal accents"
+                    referrerPolicy="no-referrer"
+                    onError={() => setImgErr((p) => ({ ...p, hero: true }))}
+                    className="aspect-[16/10] w-full object-cover lg:h-full lg:aspect-auto"
+                  />
+                ) : (
+                  <div className="flex aspect-[16/10] items-center justify-center bg-[#E7F2F2] p-8 text-center lg:h-full">
+                    <span className="font-editorial text-2xl text-[#01696f]">
+                      Healthie Community Care
+                    </span>
+                  </div>
+                )}
+              </div>
+              <p className="mt-2.5 font-editorial text-xs italic text-[#52605A]">
+                Fig. 1 — Free clinics, sliding-scale health centers, and academic hospital charity care in one verified nationwide guide.
+              </p>
+            </div>
+          </div>
+
+          {/* 4-Column Full-Width Editorial Metric Strip */}
+          <div className="mt-12 grid grid-cols-2 divide-y divide-[#E2DACB] border-y border-[#E2DACB] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+            <div className="py-5 sm:pr-6">
+              <div className="font-mono text-2xl font-medium tabular-nums text-[#1B2420]">
+                {clinics.length}
+              </div>
+              <div className="mt-1 text-xs text-[#52605A]">Verified clinics nationwide</div>
+            </div>
+            <div className="py-5 sm:px-6">
+              <div className="font-mono text-2xl font-medium tabular-nums text-[#01696f]">
+                50 States + DC
+              </div>
+              <div className="mt-1 text-xs text-[#52605A]">A–Z clinic &amp; coverage index</div>
+            </div>
+            <div className="py-5 sm:px-6">
+              <div className="font-mono text-2xl font-medium tabular-nums text-[#1B2420]">
+                501(r) Care
+              </div>
+              <div className="mt-1 text-xs text-[#52605A]">University &amp; nonprofit hospital relief</div>
+            </div>
+            <div className="py-5 sm:pl-6">
+              <div className="font-mono text-2xl font-medium tabular-nums text-[#1B2420]">
+                Zero Login
+              </div>
+              <div className="mt-1 text-xs text-[#52605A]">Free OpenStreetMap &amp; anonymous search</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Featured Directory Listings (Velmoraine "Featured Properties" Showcase) */}
+      <section className="border-b border-[#E2DACB] bg-[#FDFBF6] py-16 lg:py-22">
+        <div className="mx-auto max-w-7xl px-6 lg:px-8">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-xs font-medium text-[#01696f]">Featured Directory Listings</p>
+              <h2 className="mt-1.5 font-editorial text-4xl font-medium text-[#1B2420] sm:text-5xl">
+                Verified Chicago &amp; Illinois Clinics
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('clinics')}
+              className="inline-flex items-center gap-2 self-start rounded-lg border border-[#1B2420] px-4 py-2.5 text-xs font-medium text-[#1B2420] transition-colors hover:bg-[#F5F1E7] sm:self-auto whitespace-nowrap"
+            >
+              Browse All {clinics.length} Clinics &amp; Map
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {featuredClinics.map((clinic) => {
+              const openStatus = isClinicOpenNow(clinic.hours);
+              const isSaved = savedIds.includes(clinic.id);
+              const costLabel =
+                clinic.costType === 'free'
+                  ? 'Free Clinic'
+                  : clinic.costType === 'charity_care'
+                    ? 'Hospital Charity Care'
+                    : 'FQHC Sliding Scale';
+
+              return (
+                <article
+                  key={clinic.id}
+                  onClick={() => onNavigate('clinic_detail', { clinicSlug: clinic.slug })}
+                  className="group flex cursor-pointer flex-col justify-between rounded-xl border border-[#E2DACB] bg-[#FDFBF6] p-6 transition-transform duration-150 hover:-translate-y-0.5 hover:border-[#01696f]/60"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 text-xs text-[#52605A]">
+                      <div className="truncate">
+                        <span className="font-medium text-[#01696f]">{costLabel}</span>
+                        <span className="mx-1.5" aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">
+                          &le;{clinic.slidingScaleMaxFpl}% FPL
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={isSaved ? 'Remove saved clinic' : 'Save clinic'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleSave(clinic.id);
+                        }}
+                        className={`shrink-0 p-1 ${
+                          isSaved ? 'text-[#01696f]' : 'text-[#52605A]/50 hover:text-[#01696f]'
+                        }`}
+                      >
+                        <Bookmark className="h-4 w-4" fill={isSaved ? 'currentColor' : 'none'} />
+                      </button>
+                    </div>
+
+                    <h3 className="mt-2 font-editorial text-2xl font-medium leading-snug text-[#1B2420] group-hover:text-[#01696f]">
+                      {clinic.name}
+                    </h3>
+
+                    <p className="mt-1.5 flex items-center gap-1.5 text-xs text-[#52605A]">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#01696f]" />
+                      <span>
+                        {clinic.address}, {clinic.city}, {clinic.state} {clinic.zip}
+                      </span>
+                    </p>
+
+                    <p className="mt-3 text-sm leading-relaxed text-[#1B2420]/90">
+                      {clinic.feeSummary}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 border-t border-[#E2DACB]/80 pt-3.5">
+                    <div className="truncate text-xs text-[#52605A]">
+                      {clinic.services.slice(0, 4).join(' · ')}
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span
+                        className={`inline-flex items-center gap-1 font-medium ${
+                          openStatus.open ? 'text-[#01696f]' : 'text-[#A85C2A]'
+                        }`}
+                      >
+                        <Clock className="h-3.5 w-3.5" />
+                        {openStatus.label}
+                      </span>
+                      <span className="font-medium text-[#01696f] group-hover:underline">
+                        View listing →
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Velmoraine Care Pathways & Editorial Photography */}
+      <section className="border-b border-[#E2DACB] bg-[#F5F1E7] py-20 lg:py-24">
+        <div className="mx-auto max-w-7xl px-6 lg:px-8">
+          <div className="max-w-2xl">
+            <p className="text-xs font-medium text-[#01696f]">Explore Healthie Guides</p>
+            <h2 className="mt-2 font-editorial text-4xl font-medium text-[#1B2420] sm:text-5xl">
+              Every pathway to affordable care, organized in plain English.
+            </h2>
+          </div>
+
+          <div className="mt-12 grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <div className="divide-y divide-[#E2DACB] border-y border-[#E2DACB] lg:col-span-5">
+              <div className="py-7">
+                <h3 className="font-editorial text-2xl font-medium text-[#1B2420]">
+                  01. Hospital Charity Care &amp; University Systems
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#52605A]">
+                  Learn how IRS Section 501(r) protects patients from crushing ER bills and browse eligible university and nonprofit hospital systems offering up to 100% bill forgiveness.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('charity_care')}
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#01696f] hover:underline"
+                >
+                  Open Charity Care Guide <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="py-7">
+                <h3 className="font-editorial text-2xl font-medium text-[#1B2420]">
+                  02. Low-Cost Insurance Marketplace
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#52605A]">
+                  Compare $0 Medicaid pathways, ACA Silver 94% / 87% Cost-Sharing Reduction plans, CHIP / All Kids, municipal safety-net cards, and wholesale prescription programs.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('insurance')}
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#01696f] hover:underline"
+                >
+                  Browse Affordable Plans <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="py-7">
+                <h3 className="font-editorial text-2xl font-medium text-[#1B2420]">
+                  03. Full State-by-State A–Z Clinic Guide
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#52605A]">
+                  Explore clinic networks, Medicaid expansion status, and state hospital discount protections across all 50 states and DC, starting with Chicago and Illinois.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('states')}
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#01696f] hover:underline"
+                >
+                  Explore All 50 States A–Z <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:col-span-7">
+              <figure className="flex flex-col">
+                <div className="overflow-hidden rounded-xl border border-[#E2DACB] bg-[#E8E1D3]">
+                  {!imgErr.exterior ? (
+                    <img
+                      src={EXTERIOR_IMG}
+                      alt="Welcoming historic brick and sunlit glass neighborhood health clinic on a tree-lined Chicago street"
+                      referrerPolicy="no-referrer"
+                      onError={() => setImgErr((p) => ({ ...p, exterior: true }))}
+                      className="aspect-[4/3] w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex aspect-[4/3] items-center justify-center bg-[#E7F2F2] p-6 text-sm text-[#01696f]">
+                      Verified Local Safety-Net Clinics
+                    </div>
+                  )}
+                </div>
+                <figcaption className="mt-2.5 font-editorial text-xs italic text-[#52605A]">
+                  Fig. 2 — Starting with verified neighborhood clinics across Chicago and Illinois.
+                </figcaption>
+              </figure>
+
+              <figure className="flex flex-col sm:mt-10">
+                <div className="overflow-hidden rounded-xl border border-[#E2DACB] bg-[#E8E1D3]">
+                  {!imgErr.consult ? (
+                    <img
+                      src={CONSULT_IMG}
+                      alt="Calm oak consultation table with natural window light for reviewing patient care checklists"
+                      referrerPolicy="no-referrer"
+                      onError={() => setImgErr((p) => ({ ...p, consult: true }))}
+                      className="aspect-[4/3] w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex aspect-[4/3] items-center justify-center bg-[#E7F2F2] p-6 text-sm text-[#01696f]">
+                      Plain-Language Patient Advocacy
+                    </div>
+                  )}
+                </div>
+                <figcaption className="mt-2.5 font-editorial text-xs italic text-[#52605A]">
+                  Fig. 3 — Calm, practical tools for understanding bills, labs, and coverage rights.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Clear Editorial Preview of Healthie V2 Document Companion */}
+      <section className="border-b border-[#E2DACB] bg-[#FDFBF6] py-20 lg:py-24">
+        <div className="mx-auto max-w-7xl px-6 lg:px-8">
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <p className="text-xs font-medium text-[#01696f]">Coming in Healthie V2</p>
+              <h2 className="mt-2 font-editorial text-4xl font-medium text-[#1B2420] sm:text-5xl">
+                A plain-English reading companion for your medical docs.
+              </h2>
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#52605A]">
+                Medical bills, EOBs, lab panels, and clinic notes are written in dense jargon. Our upcoming V2 Document Companion will semantically read your own documents, explain what is actually happening in calm layman&apos;s terms, highlight benefit or charity-care routes you may qualify for, and help you draft clear letters and question sheets to send or bring to your provider ahead of your visit.
+              </p>
+              <div className="mt-6">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('companion')}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#01696f] px-5 py-2.5 text-sm font-medium text-[#FDFBF6] transition-colors hover:bg-[#015156]"
+                >
+                  See How V2 Companion Works
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#E2DACB] bg-[#F5F1E7]/70 p-6 lg:col-span-5">
+              <p className="text-xs font-semibold text-[#1B2420]">What the V2 Agent Helps With</p>
+              <ul className="mt-4 divide-y divide-[#E2DACB] text-sm text-[#52605A]">
+                <li className="py-3">
+                  <strong className="text-[#1B2420]">Plain-English translation:</strong> Turns confusing EOBs, lab results, and itemized bills into everyday language.
+                </li>
+                <li className="py-3">
+                  <strong className="text-[#1B2420]">Benefit &amp; relief routes:</strong> Flags sliding-scale eligibility, 501(r) charity care, and billing errors to ask about.
+                </li>
+                <li className="py-3">
+                  <strong className="text-[#1B2420]">Provider-ready drafts:</strong> Writes calm pre-visit summaries, appointment questions, and charity-care cover letters you can bring or send.
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Editorial FAQ */}
+      <section className="border-b border-[#E2DACB] bg-[#F5F1E7] py-20">
+        <div className="mx-auto max-w-7xl px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <p className="text-xs font-medium text-[#01696f]">Frequently Asked</p>
+              <h2 className="mt-2 font-editorial text-4xl font-medium text-[#1B2420] sm:text-5xl">
+                The essentials of navigating affordable care.
+              </h2>
+            </div>
+            <div className="divide-y divide-[#E2DACB] border-y border-[#E2DACB] lg:col-span-7">
+              {HOME_FAQS.map((item, idx) => {
+                const isOpen = openFaq === idx;
+                return (
+                  <div key={item.q} className="py-5">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaq(isOpen ? null : idx)}
+                      className="flex w-full items-center justify-between gap-4 text-left text-base font-medium text-[#1B2420]"
+                    >
+                      <span>{item.q}</span>
+                      <ChevronDown
+                        className={`h-4 w-4 shrink-0 text-[#52605A] transition-transform duration-150 ${
+                          isOpen ? 'rotate-180 text-[#01696f]' : ''
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#52605A]">
+                        {item.a}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
