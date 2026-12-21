@@ -7,7 +7,9 @@ import { hybridSearch, loadListings } from '../../src/server/agent/retrieval.ts'
 import { loadCorpus, ragSearch } from '../../src/server/agent/rag.ts';
 
 export default async function handler(req: any, res: any) {
-  const path = Array.isArray(req.query?.path) ? req.query.path.join('/') : String(req.query?.path || '');
+  const fromQuery = Array.isArray(req.query?.path) ? req.query.path.join('/') : String(req.query?.path || '');
+  const fromUrl = String(req.url || '').split('?')[0].replace(/^\/api\/agent\/?/, '');
+  const path = fromQuery || fromUrl;
   try {
     if (path === 'health') {
       return res.status(200).json({ ok: true, service: 'healthie-v2-agent', preview: true,
