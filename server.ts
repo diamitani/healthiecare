@@ -29,6 +29,7 @@ import {
   upsertClinics,
 } from './src/server/store.ts';
 import { STATE_BY_CODE } from './src/data/usStates.ts';
+import { healthieApiRouter } from './src/server/apiRoutes.ts';
 import type { ClinicReport, MatchRequestPayload, MatchResponse } from './src/types/healthie.ts';
 
 async function startServer() {
@@ -36,6 +37,8 @@ async function startServer() {
   const PORT = 3000;
 
   app.use(express.json({ limit: '10mb' }));
+  // Official API v1 + MCP endpoint (/api/v1/*, /mcp)
+  app.use(healthieApiRouter());
 
   // Simple in-memory rate limiter for public report endpoint (30 req/min/IP)
   const reportHits = new Map<string, { count: number; resetAt: number }>();

@@ -7,3 +7,5 @@ coverage/
 .env*
 !.env.example
 data/healthie-all-18225-sites.csv
+__pycache__/
+*.pyc

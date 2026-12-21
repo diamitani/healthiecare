@@ -1,0 +1,209 @@
+/**
+ * Healthie official API v1 + MCP tools.
+ * Data: data/healthie-all-18225-sites.csv (HRSA base + verified enrichment)
+ * plus data/directories/*.csv (ingested directories) and
+ * data/directories-registry.json. Master Supabase healthie schema is the
+ * system of record; these files are its versioned export in-repo.
+ * No PHI accepted. Emergency: call 911. Prices only where sourced;
+ * estimates are not quotes, call to confirm.
+ * Raw contact emails are NEVER exposed here; only contact_route_exists.
+ */
+import fs from 'fs';
+import path from 'path';
+
+export interface Listing {
+  id: string;
+  name: string;
+  organization: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  phone: string;
+  website: string;
+  sourceDirectory: string;
+  verificationStatus: string;
+  services: string[];
+  slidingSchedule: string;
+  startingFeeUsd: number | null;
+  eligibility: string;
+  sourceUrl: string;
+  checkedDate: string;
+  contactRouteExists: boolean;
+  platformKey: 'healthie';
+}
+
+const DATA = path.resolve(process.cwd(), 'data');
+let cache: Listing[] | null = null;
+
+function parseCsv(text: string): Record<string, string>[] {
+  const rows: string[][] = [];
+  let row: string[] = [], cur = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') inQ = false;
+      else cur += c;
+    } else if (c === '"') inQ = true;
+    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+    else if (c !== '\r') cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  const [head, ...body] = rows;
+  return body.filter(r => r.length > 1).map(r =>
+    Object.fromEntries(head.map((h, i) => [h.replace(/^\uFEFF/, ''), r[i] ?? ''])));
+}
+
+function startingFee(schedule: string): number | null {
+  const m = [...(schedule || '').matchAll(/\$(\d+(?:\.\d+)?)/g)]
+    .map(x => parseFloat(x[1]));
+  return m.length ? Math.min(...m) : null;
+}
+
+export function loadListings(): Listing[] {
+  if (cache) return cache;
+  const out: Listing[] = [];
+  const baseFile = path.join(DATA, 'healthie-all-18225-sites.csv');
+  const partsDir = path.join(DATA, 'parts');
+  let baseRows: Record<string, string>[] = [];
+  if (fs.existsSync(baseFile)) {
+    baseRows = parseCsv(fs.readFileSync(baseFile, 'utf8'));
+  } else if (fs.existsSync(partsDir)) {
+    for (const f of fs.readdirSync(partsDir).sort()) {
+      if (f.endsWith('.csv'))
+        baseRows.push(...parseCsv(fs.readFileSync(path.join(partsDir, f), 'utf8')));
+    }
+  }
+  for (const r of baseRows) {
+    const schedule = r['Sliding schedule (as posted)'] || '';
+    out.push({
+      id: `hrsa:${(r['Clinic site'] || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${(r['ZIP'] || '').slice(0, 5)}`,
+      name: r['Clinic site'] || '', organization: r['Organization'] || '',
+      address: r['Address'] || '', city: r['City'] || '',
+      state: r['State'] || '', zip: (r['ZIP'] || '').slice(0, 5),
+      phone: r['Phone'] || '', website: r['Website'] || '',
+      sourceDirectory: 'hrsa-health-centers',
+      verificationStatus: r['Healthie verification status'] || 'unverified',
+      services: [r['Healthie verified services (organization-level)'],
+                 r['UDS-reported services (organization-level)']]
+        .filter(Boolean).join(';').split(';').map(s => s.trim()).filter(Boolean),
+      slidingSchedule: schedule, startingFeeUsd: startingFee(schedule),
+      eligibility: 'Sliding scale by income; no one denied for inability to pay at FQHCs',
+      sourceUrl: r['Source(s)'] || 'https://data.hrsa.gov/data/download',
+      checkedDate: r['Healthie checked date'] || '',
+      contactRouteExists: Boolean(r['Phone'] || r['Website']),
+      platformKey: 'healthie',
+    });
+  }
+  const dirDir = path.join(DATA, 'directories');
+  if (fs.existsSync(dirDir)) {
+    for (const f of fs.readdirSync(dirDir).sort()) {
+      if (!f.endsWith('.csv')) continue;
+      for (const r of parseCsv(fs.readFileSync(path.join(dirDir, f), 'utf8'))) {
+        if (r['dedupe_of']) continue; // net-new only in unified search
+        out.push({
+          id: `${r['source_directory']}:${r['source_key'].slice(0, 16)}`,
+          name: r['name'] || '', organization: r['organization'] || '',
+          address: r['address'] || '', city: r['city'] || '',
+          state: r['state'] || '', zip: r['zip'] || '',
+          phone: r['phone'] || '', website: r['website'] || '',
+          sourceDirectory: r['source_directory'] || '',
+          verificationStatus: 'directory-listing',
+          services: (r['services'] || '').split(';').filter(Boolean),
+          slidingSchedule: r['fee_note'] || '',
+          startingFeeUsd: startingFee(r['fee_note'] || ''),
+          eligibility: r['eligibility'] || '',
+          sourceUrl: r['source_url'] || '', checkedDate: r['checked_date'] || '',
+          contactRouteExists: Boolean(r['phone'] || r['website']),
+          platformKey: 'healthie',
+        });
+      }
+    }
+  }
+  cache = out;
+  return out;
+}
+
+export function loadRegistry(): unknown[] {
+  const f = path.join(DATA, 'directories-registry.json');
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : [];
+}
+
+export interface SearchParams {
+  q?: string; zip?: string; state?: string; city?: string;
+  service?: string; source?: string; verifiedPriceOnly?: boolean;
+  maxFeeUsd?: number; limit?: number; offset?: number;
+}
+
+export function searchClinics(p: SearchParams) {
+  let rows = loadListings();
+  const q = (p.q || '').toLowerCase();
+  if (q) rows = rows.filter(r =>
+    `${r.name} ${r.organization} ${r.city}`.toLowerCase().includes(q));
+  if (p.state) rows = rows.filter(r => r.state === p.state!.toUpperCase());
+  if (p.city) rows = rows.filter(r =>
+    r.city.toLowerCase() === p.city!.toLowerCase());
+  if (p.source) rows = rows.filter(r => r.sourceDirectory === p.source);
+  if (p.service) rows = rows.filter(r => r.services.some(s =>
+    s.toLowerCase().includes(p.service!.toLowerCase())));
+  if (p.verifiedPriceOnly)
+    rows = rows.filter(r => r.verificationStatus === 'verified-price');
+  if (p.maxFeeUsd != null)
+    rows = rows.filter(r => r.startingFeeUsd != null &&
+      r.startingFeeUsd <= p.maxFeeUsd!);
+  if (p.zip) {
+    const z = p.zip.slice(0, 5);
+    const rank = (r: Listing) => r.zip === z ? 0
+      : r.zip.slice(0, 3) === z.slice(0, 3) ? 1
+      : r.zip.slice(0, 2) === z.slice(0, 2) ? 2 : 3;
+    rows = [...rows].sort((a, b) => rank(a) - rank(b) ||
+      (a.startingFeeUsd ?? 9999) - (b.startingFeeUsd ?? 9999));
+    if (!p.state && !q) rows = rows.filter(r => rank(r) < 3);
+  }
+  const total = rows.length;
+  const limit = Math.min(Math.max(p.limit ?? 25, 1), 200);
+  const offset = Math.max(p.offset ?? 0, 0);
+  return { total, limit, offset, results: rows.slice(offset, offset + limit) };
+}
+
+export function getClinic(id: string) {
+  return loadListings().find(r => r.id === id) || null;
+}
+
+// 2026 HHS poverty guidelines, 48 states + DC.
+const FPL_2026 = [15960, 21640, 27320, 33000, 38680, 44360, 50040, 55720];
+export function estimateSlidingFee(householdSize: number, annualIncomeUsd: number) {
+  const size = Math.max(1, Math.floor(householdSize));
+  const guideline = size <= 8 ? FPL_2026[size - 1]
+    : FPL_2026[7] + (size - 8) * 5680;
+  const pct = Math.round((annualIncomeUsd / guideline) * 100);
+  const band = pct <= 100 ? 'At or below 100% FPL: nominal charge only at FQHCs'
+    : pct <= 150 ? '101-150% FPL: partial sliding discount'
+    : pct <= 200 ? '151-200% FPL: partial sliding discount (top band)'
+    : 'Above 200% FPL: no required FQHC discount; ask about self-pay rates';
+  return {
+    householdSize: size, annualIncomeUsd, guideline2026Usd: guideline,
+    percentFpl: pct, band,
+    documentsToBring: ['Photo ID', 'Proof of income (pay stubs, benefits letter, or self-declaration)',
+      'Proof of household size', 'Proof of address if available'],
+    disclaimer: 'Estimate only, not a quote. Call the clinic to confirm your fee. Emergency: call 911.',
+  };
+}
+
+export function coverageStats() {
+  const rows = loadListings();
+  const bySource: Record<string, number> = {};
+  const byStatus: Record<string, number> = {};
+  for (const r of rows) {
+    bySource[r.sourceDirectory] = (bySource[r.sourceDirectory] || 0) + 1;
+    byStatus[r.verificationStatus] = (byStatus[r.verificationStatus] || 0) + 1;
+  }
+  return {
+    totalListings: rows.length, bySource, byVerificationStatus: byStatus,
+    statesCovered: new Set(rows.map(r => r.state)).size,
+    platformKey: 'healthie',
+    note: 'Verified-price rows carry sourced posted schedules; directory-listing rows are price-not-posted unless fee note says otherwise. Call to confirm.',
+  };
+}

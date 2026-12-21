@@ -98,6 +98,7 @@ export default function ClinicsPage({
   const [stateFilter, setStateFilter] = useState(initialState || 'ALL');
   const [costFilter, setCostFilter] = useState<'all' | 'free' | 'sliding_scale' | 'charity_care'>('all');
   const [serviceFilter, setServiceFilter] = useState('All Services');
+  const [directoryFilter, setDirectoryFilter] = useState('ALL');
   const [radiusMiles, setRadiusMiles] = useState<number>(
     hasInitialZip && (!initialState || initialState === 'ALL') ? 25 : 0
   );
@@ -153,7 +154,7 @@ export default function ClinicsPage({
   useEffect(() => {
     setIndexPage(1);
     setGridLimit(36);
-  }, [stateFilter, costFilter, serviceFilter, walkInOnly, openNowOnly, savedOnly, searchQuery, radiusMiles, zipInput]);
+  }, [stateFilter, costFilter, serviceFilter, directoryFilter, walkInOnly, openNowOnly, savedOnly, searchQuery, radiusMiles, zipInput]);
 
   const stateCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -200,6 +201,7 @@ export default function ClinicsPage({
         if (stateFilter !== 'ALL' && c.state.toUpperCase() !== stateFilter) return false;
         if (costFilter !== 'all' && c.costType !== costFilter) return false;
         if (serviceFilter !== 'All Services' && !c.services.includes(serviceFilter)) return false;
+        if (directoryFilter !== 'ALL' && (c.sourceDirectory || 'hrsa-health-centers') !== directoryFilter) return false;
         if (walkInOnly && !c.walkIn) return false;
         if (openNowOnly && !isClinicOpenNow(c.hours, now).open) return false;
         if (postedFeesOnly && !c.feeSchedule) return false;
@@ -228,6 +230,7 @@ export default function ClinicsPage({
     stateFilter,
     costFilter,
     serviceFilter,
+    directoryFilter,
     walkInOnly,
     openNowOnly,
     postedFeesOnly,
@@ -867,6 +870,20 @@ export default function ClinicsPage({
                   {svc}
                 </option>
               ))}
+            </select>
+
+            <select
+              value={directoryFilter}
+              onChange={(e) => setDirectoryFilter(e.target.value)}
+              aria-label="Filter by directory source"
+              className="rounded-lg border border-[#E2DACB] bg-[#FDFBF6] px-3 py-2 text-sm text-[#1B2420]"
+            >
+              <option value="ALL">All directories</option>
+              <option value="hrsa-health-centers">HRSA Health Centers</option>
+              <option value="ryan-white">Ryan White HIV Care</option>
+              <option value="title-x">Title X Family Planning</option>
+              <option value="dental-schools-ipeds">Dental Schools</option>
+              <option value="ihs">Indian Health Service</option>
             </select>
 
             <select

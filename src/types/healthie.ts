@@ -58,6 +58,10 @@ export interface Clinic {
   hours: HoursSchedule;
   sourceName: string;
   sourceUrl?: string;
+  /** Directory source key, e.g. hrsa-health-centers, ryan-white, title-x */
+  sourceDirectory?: string;
+  eligibilityNote?: string;
+  contactRouteExists?: boolean;
   lastVerifiedAt: string;
   distanceMiles?: number;
 }
