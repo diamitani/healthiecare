@@ -32,6 +32,8 @@ export interface Listing {
   checkedDate: string;
   contactRouteExists: boolean;
   platformKey: 'healthie';
+  lat: number | null;
+  lng: number | null;
 }
 
 const DATA = path.resolve(process.cwd(), 'data');
@@ -57,6 +59,53 @@ function parseCsv(text: string): Record<string, string>[] {
     Object.fromEntries(head.map((h, i) => [h.replace(/^\uFEFF/, ''), r[i] ?? ''])));
 }
 
+function normalizedLocationPart(value: string | undefined): string {
+  return (value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+}
+function zip5(value: string | undefined): string {
+  return (value || '').replace(/\D/g, '').slice(0, 5);
+}
+function locationKey(name: string | undefined, city: string | undefined,
+                      state: string | undefined, zip: string | undefined): string {
+  return [normalizedLocationPart(name), normalizedLocationPart(city),
+    (state || '').trim().toUpperCase(), zip5(zip)].join('|');
+}
+function normalizedAddress(value: string | undefined): string {
+  return normalizedLocationPart(value);
+}
+function loadHrsaCoordinates(): Map<string, { lat: number; lng: number }> {
+  const file = path.join(DATA, 'hrsa-cache.csv');
+  const out = new Map<string, { lat: number; lng: number }>();
+  if (!fs.existsSync(file)) return out;
+  const candidates = new Map<string, Array<{ address: string; lat: number; lng: number }>>();
+  for (const r of parseCsv(fs.readFileSync(file, 'utf8'))) {
+    const lat = Number(r['Geocoding Artifact Address Primary Y Coordinate']);
+    const lng = Number(r['Geocoding Artifact Address Primary X Coordinate']);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 ||
+        lng < -180 || lng > 180 || (lat === 0 && lng === 0)) continue;
+    const key = locationKey(r['Site Name'], r['Site City'],
+      r['Site State Abbreviation'], r['Site Postal Code']);
+    const rows = candidates.get(key) || [];
+    rows.push({ address: normalizedAddress(r['Site Address']), lat, lng });
+    candidates.set(key, rows);
+  }
+  for (const [key, rows] of candidates) {
+    const unique = new Map(rows.map(r => [`${r.lat},${r.lng}`, { lat: r.lat, lng: r.lng }]));
+    if (unique.size === 1) out.set(key, [...unique.values()][0]);
+    const byAddress = new Map<string, Map<string, { lat: number; lng: number }>>();
+    for (const r of rows) {
+      if (!r.address) continue;
+      const addressRows = byAddress.get(r.address) || new Map();
+      addressRows.set(`${r.lat},${r.lng}`, { lat: r.lat, lng: r.lng });
+      byAddress.set(r.address, addressRows);
+    }
+    // Ambiguous multi-site organizations are located only on an exact address match.
+    for (const [address, addressPoints] of byAddress) {
+      if (addressPoints.size === 1) out.set(`${key}|${address}`, [...addressPoints.values()][0]);
+    }
+  }
+  return out;
+}
 function stableHash(parts: string[]): string {
   return crypto.createHash('sha256').update(parts.join('|').toLowerCase()).digest('hex').slice(0, 10);
 }
@@ -76,6 +125,7 @@ function startingFee(schedule: string): number | null {
 export function loadListings(): Listing[] {
   if (cache) return cache;
   const out: Listing[] = [];
+  const coordinateCache = loadHrsaCoordinates();
   const baseFile = path.join(DATA, 'healthie-all-18225-sites.csv');
   const partsDir = path.join(DATA, 'parts');
   let baseRows: Record<string, string>[] = [];
@@ -107,6 +157,9 @@ export function loadListings(): Listing[] {
       checkedDate: r['Healthie checked date'] || '',
       contactRouteExists: Boolean(r['Phone'] || r['Website']),
       platformKey: 'healthie',
+      ...(coordinateCache.get(locationKey(r['Clinic site'], r['City'], r['State'], r['ZIP'])) ||
+        coordinateCache.get(`${locationKey(r['Clinic site'], r['City'], r['State'], r['ZIP'])}|${normalizedAddress(r['Address'])}`) ||
+        { lat: null, lng: null }),
     });
   }
   const dirDir = path.join(DATA, 'directories');
@@ -129,7 +182,7 @@ export function loadListings(): Listing[] {
           eligibility: r['eligibility'] || '',
           sourceUrl: r['source_url'] || '', checkedDate: r['checked_date'] || '',
           contactRouteExists: Boolean(r['phone'] || r['website']),
-          platformKey: 'healthie',
+          platformKey: 'healthie', lat: null, lng: null,
         });
       }
     }
@@ -152,8 +205,16 @@ export function loadRegistry(): unknown[] {
 
 export interface SearchParams {
   q?: string; zip?: string; state?: string; city?: string;
+  latitude?: number; longitude?: number; radiusMiles?: number;
   service?: string; source?: string; verifiedPriceOnly?: boolean;
   maxFeeUsd?: number; limit?: number; offset?: number;
+}
+
+function haversineMiles(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (degrees: number) => degrees * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 3958.8 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 export function searchClinics(p: SearchParams) {
@@ -180,6 +241,11 @@ export function searchClinics(p: SearchParams) {
     rows = [...rows].sort((a, b) => rank(a) - rank(b) ||
       (a.startingFeeUsd ?? 9999) - (b.startingFeeUsd ?? 9999));
     if (!p.state && !q) rows = rows.filter(r => rank(r) < 3);
+  }
+  if (p.radiusMiles != null && Number.isFinite(p.radiusMiles) && p.radiusMiles > 0 &&
+      Number.isFinite(p.latitude) && Number.isFinite(p.longitude)) {
+    rows = rows.filter(r => r.lat != null && r.lng != null &&
+      haversineMiles(p.latitude!, p.longitude!, r.lat, r.lng) <= p.radiusMiles!);
   }
   const total = rows.length;
   const limit = Math.min(Math.max(p.limit ?? 25, 1), 200);
