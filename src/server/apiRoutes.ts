@@ -56,6 +56,7 @@ function doSearch(q: Record<string, unknown>) {
   return searchClinics({
     q: q.q as string, zip: q.zip as string, state: q.state as string,
     city: q.city as string, service: q.service as string,
+    latitude: num(q.latitude), longitude: num(q.longitude), radiusMiles: num(q.radiusMiles),
     source: q.source as string,
     verifiedPriceOnly: q.verifiedPriceOnly === true ||
       q.verifiedPriceOnly === 'true',
