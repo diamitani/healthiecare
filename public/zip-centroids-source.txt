@@ -1,0 +1,11 @@
+ZIP search centers
+
+Source: U.S. Census Bureau, 2024 Gazetteer ZCTA national file.
+https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip
+
+The CSV keeps GEOID as the five-digit ZIP Code Tabulation Area (ZCTA), with
+INTPTLAT and INTPTLONG as lat/lng. These are Census internal points for ZCTAs,
+which approximate USPS ZIP areas. They are not exact USPS delivery zones or
+population-weighted address locations. Some USPS ZIPs, including certain
+PO-box-only ZIPs, do not have a matching ZCTA. U.S. Census Bureau data is a
+U.S. government work.
