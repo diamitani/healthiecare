@@ -206,7 +206,7 @@ export default function ClinicMap({
 
     if (selectedClinicId && clinics.length <= 45) {
       const target = clinics.find((c) => c.id === selectedClinicId);
-      if (target) {
+      if (target && Number.isFinite(target.lat) && Number.isFinite(target.lng)) {
         map.panTo([target.lat, target.lng], { animate: true });
       }
     } else if (bounds.length === 1) {
