@@ -555,7 +555,8 @@ export default function ClinicDetailPage({
             <ClinicMap
               clinics={[clinic]}
               selectedClinicId={clinic.id}
-              centerCoords={{ lat: clinic.lat, lng: clinic.lng }}
+              centerCoords={Number.isFinite(clinic.lat) && Number.isFinite(clinic.lng)
+                ? { lat: clinic.lat, lng: clinic.lng } : null}
               onSelectClinic={() => {}}
               heightClass="h-[300px]"
             />
