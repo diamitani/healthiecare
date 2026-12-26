@@ -7,7 +7,8 @@ export function listingToClinic(r: any): Clinic {
     id: r.id, slug: r.id, name: r.name,
     clinicType: 'fqhc', costType: 'sliding_scale',
     address: r.address, city: r.city, state: r.state, zip: r.zip,
-    lat: 0, lng: 0, phone: r.phone, website: r.website,
+    lat: Number.isFinite(r.lat) ? r.lat : Number.NaN,
+    lng: Number.isFinite(r.lng) ? r.lng : Number.NaN, phone: r.phone, website: r.website,
     slidingScaleMaxFpl: 200,
     feeSummary: r.slidingSchedule || r.eligibility || 'Sliding scale; call to confirm fee.',
     feeSchedule: r.verificationStatus === 'verified-price' ? {
