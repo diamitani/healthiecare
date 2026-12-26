@@ -142,14 +142,19 @@ export function resolveZipCenter(
     const clean5 = digits.slice(0, 5);
     if (ZIP_CENTROIDS[clean5]) return ZIP_CENTROIDS[clean5];
 
-    const exactClinic = clinics.find((c) => c.zip.slice(0, 5) === clean5);
-    if (exactClinic) {
-      return {
-        lat: exactClinic.lat,
-        lng: exactClinic.lng,
-        label: `${exactClinic.city}, ${exactClinic.state}`,
-      };
+    const exactClinics = clinics.filter((c) =>
+      c.zip.slice(0, 5) === clean5 && Number.isFinite(c.lat) && Number.isFinite(c.lng)
+    );
+    if (exactClinics.length > 0) {
+      const lat = exactClinics.reduce((sum, clinic) => sum + clinic.lat, 0) / exactClinics.length;
+      const lng = exactClinics.reduce((sum, clinic) => sum + clinic.lng, 0) / exactClinics.length;
+      const first = exactClinics[0];
+      return { lat, lng, label: `ZIP ${clean5} near ${first.city}, ${first.state}` };
     }
+
+    // A full ZIP with no local point is unresolved. Never use a random clinic
+    // from its three-digit prefix as a distance center.
+    if (digits.length >= 5) return null;
 
     const prefix3 = digits.slice(0, 3);
     const prefixClinic = clinics.find((c) => c.zip.startsWith(prefix3));
