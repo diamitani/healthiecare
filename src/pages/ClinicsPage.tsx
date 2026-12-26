@@ -23,6 +23,7 @@ import {
 import ClinicMap from '../components/ClinicMap.tsx';
 import { US_STATES_AZ } from '../data/usStates.ts';
 import { haversineMiles, isClinicOpenNow, resolveZipCenter } from '../lib/eligibility.ts';
+import { getZipCentroid } from '../lib/zipCentroids.ts';
 import type { Clinic, ClinicReport } from '../types/healthie.ts';
 import { fmtCount, useDirectoryStats } from '../lib/useDirectoryStats.ts';
 
@@ -116,6 +117,17 @@ export default function ClinicsPage({
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [geoMessage, setGeoMessage] = useState<string | null>(null);
+  const [zctaCenter, setZctaCenter] = useState<{ zip: string; lat: number; lng: number } | null>(null);
+
+  useEffect(() => {
+    const zip = zipInput.trim();
+    if (geoCoords || !/^\d{5}$/.test(zip)) return;
+    let active = true;
+    getZipCentroid(zip).then((center) => {
+      if (active && center) setZctaCenter({ zip, ...center });
+    });
+    return () => { active = false; };
+  }, [zipInput, geoCoords]);
 
   // Full Index table sorting & pagination
   const [sortCol, setSortCol] = useState<SortColumn>('location');
@@ -188,10 +200,14 @@ export default function ClinicsPage({
 
   const searchCenter = useMemo(() => {
     if (geoCoords) return geoCoords;
-    if (!zipInput.trim()) return null;
-    const fromZip = resolveZipCenter(zipInput, clinics);
+    const zip = zipInput.trim();
+    if (!zip) return null;
+    if (/^\d{5}$/.test(zip) && zctaCenter?.zip === zip) {
+      return { lat: zctaCenter.lat, lng: zctaCenter.lng };
+    }
+    const fromZip = resolveZipCenter(zip, clinics);
     return fromZip ? { lat: fromZip.lat, lng: fromZip.lng } : null;
-  }, [geoCoords, zipInput, clinics]);
+  }, [geoCoords, zipInput, clinics, zctaCenter]);
 
   // Directory search over the full 24,059-listing dataset via official API.
   useEffect(() => {
@@ -1028,7 +1044,7 @@ export default function ClinicsPage({
             {stateFilter !== 'ALL'
               ? ` in ${US_STATES_AZ.find((s) => s.code === stateFilter)?.name || stateFilter}`
               : ' nationwide'}
-            {zipInput && radiusMiles > 0 ? ` within ${radiusMiles} miles of ${zipInput}` : ''}
+            {zipInput && radiusMiles > 0 && searchCenter ? ` within ${radiusMiles} miles of ${zipInput}` : ''}
           </span>
 
           <div className="flex flex-wrap items-center gap-4">
