@@ -149,30 +149,6 @@ export default function ClinicsPage({
   const [submitDone, setSubmitDone] = useState(false);
 
 
-  // Directory search over the full 24,059-listing dataset via official API.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const params = new URLSearchParams({ limit: '200' });
-      const zip = zipInput.trim();
-      if (/^\d{5}$/.test(zip)) params.set('zip', zip);
-      else if (zip) params.set('q', zip);
-      if (searchQuery.trim()) params.set('q', searchQuery.trim());
-      if (stateFilter !== 'ALL') params.set('state', stateFilter);
-      if (directoryFilter !== 'ALL') params.set('source', directoryFilter);
-      if (serviceFilter !== 'All Services') params.set('service', serviceFilter);
-      if (postedFeesOnly) params.set('verifiedPriceOnly', 'true');
-      fetch(`/api/v1/clinics?${params}`)
-        .then((r) => (r.ok ? safeJson(r) : null))
-        .then((d) => {
-          if (!d || !Array.isArray(d.results)) return;
-          setServerTotal(d.total);
-          setServerClinics(d.results.map(listingToClinic));
-        })
-        .catch(() => {});
-    }, 300);
-    return () => clearTimeout(t);
-  }, [zipInput, searchQuery, stateFilter, directoryFilter, serviceFilter, postedFeesOnly]);
-
   // Sync discoverState whenever the user filters to a specific state
   useEffect(() => {
     if (stateFilter !== 'ALL') {
@@ -217,6 +193,36 @@ export default function ClinicsPage({
     return fromZip ? { lat: fromZip.lat, lng: fromZip.lng } : null;
   }, [geoCoords, zipInput, clinics]);
 
+  // Directory search over the full 24,059-listing dataset via official API.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const params = new URLSearchParams({ limit: '200' });
+      const zip = zipInput.trim();
+      if (/^\d{5}$/.test(zip)) params.set('zip', zip);
+      else if (zip) params.set('q', zip);
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (stateFilter !== 'ALL') params.set('state', stateFilter);
+      if (directoryFilter !== 'ALL') params.set('source', directoryFilter);
+      if (serviceFilter !== 'All Services') params.set('service', serviceFilter);
+      if (postedFeesOnly) params.set('verifiedPriceOnly', 'true');
+      if (radiusMiles > 0 && searchCenter) {
+        params.set('latitude', String(searchCenter.lat));
+        params.set('longitude', String(searchCenter.lng));
+        params.set('radiusMiles', String(radiusMiles));
+      }
+      fetch(`/api/v1/clinics?${params}`)
+        .then((r) => (r.ok ? safeJson(r) : null))
+        .then((d) => {
+          if (!d || !Array.isArray(d.results)) return;
+          setServerTotal(d.total);
+          setServerClinics(d.results.map(listingToClinic));
+        })
+        .catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  }, [zipInput, searchQuery, stateFilter, directoryFilter, serviceFilter, postedFeesOnly, radiusMiles, searchCenter]);
+
+
   const filteredClinics = useMemo(() => {
     const now = new Date();
     const q = searchQuery.trim().toLowerCase();
@@ -224,7 +230,7 @@ export default function ClinicsPage({
     return (serverClinics ?? clinics)
       .map((c) => ({
         ...c,
-        distanceMiles: searchCenter
+        distanceMiles: searchCenter && Number.isFinite(c.lat) && Number.isFinite(c.lng)
           ? haversineMiles(searchCenter.lat, searchCenter.lng, c.lat, c.lng)
           : undefined,
       }))
@@ -242,9 +248,10 @@ export default function ClinicsPage({
             `${c.name} ${c.city} ${c.state} ${c.zip} ${c.neighborhood || ''} ${c.services.join(' ')} ${c.languages.join(' ')}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
-        if (!serverClinics && radiusMiles > 0 && typeof c.distanceMiles === 'number') {
-          if (c.distanceMiles > radiusMiles) return false;
-        }
+        if (radiusMiles > 0 && searchCenter && !serverClinics &&
+            typeof c.distanceMiles !== 'number') return false;
+        if (!serverClinics && radiusMiles > 0 && typeof c.distanceMiles === 'number' &&
+            c.distanceMiles > radiusMiles) return false;
         return true;
       })
       .sort((a, b) => {
