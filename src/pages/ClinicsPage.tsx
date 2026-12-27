@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import ClinicMap from '../components/ClinicMap.tsx';
 import { US_STATES_AZ } from '../data/usStates.ts';
+import { sendForm } from '../lib/forms.ts';
 import { DEV_TOOLS, FORMS_ENABLED } from '../lib/flags.ts';
 import { kindLabel } from '../lib/labels.ts';
 import { haversineMiles, isClinicOpenNow, resolveZipCenter } from '../lib/eligibility.ts';
@@ -463,32 +464,19 @@ export default function ClinicsPage({
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await fetch('/api/clinics/report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clinicName: subName,
-          reportKind: 'new_submission',
-          issueType: 'New Clinic Submission',
-          details: subDetails,
-          city: subCity,
-          state: subState,
-          zip: subZip,
-          phone: subPhone,
-          website: subWebsite,
-        }),
+      await sendForm('Healthie new clinic submission', {
+        clinic: subName, city: subCity, state: subState, zip: subZip,
+        phone: subPhone, website: subWebsite, details: subDetails,
       });
-      const data: any = (await safeJson(res)) || {};
-      if (res.ok && data.report) {
-        onReportSubmitted(data.report as ClinicReport);
-        setSubmitDone(true);
-        setSubName('');
-        setSubCity('');
-        setSubZip('');
-        setSubPhone('');
-        setSubWebsite('');
-        setSubDetails('');
-      }
+      setSubmitDone(true);
+      setSubName('');
+      setSubCity('');
+      setSubZip('');
+      setSubPhone('');
+      setSubWebsite('');
+      setSubDetails('');
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'We could not send that.');
     } finally {
       setSubmitting(false);
     }
@@ -790,7 +778,7 @@ export default function ClinicsPage({
             {submitDone ? (
               <p className="mt-3 inline-flex items-center gap-2 text-sm text-[#01696f]">
                 <CheckCircle2 className="h-4 w-4" />
-                Thank you. Your clinic listing has been queued for verification and saved to browser storage.
+                Thank you. Your clinic details were sent for review.
               </p>
             ) : (
               <form

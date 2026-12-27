@@ -9,6 +9,7 @@ import {
   Search,
 } from 'lucide-react';
 import { isClinicOpenNow } from '../lib/eligibility.ts';
+import { sendForm } from '../lib/forms.ts';
 import { FORMS_ENABLED } from '../lib/flags.ts';
 import { kindLabel } from '../lib/labels.ts';
 import type { Clinic } from '../types/healthie.ts';
@@ -72,11 +73,11 @@ export default function HomePage({
     if (!waitlist.consent || !waitlist.email.includes('@')) { setWaitlistState('error'); return; }
     setWaitlistState('sending');
     try {
-      const res = await fetch('/api/v1/corrections', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clinicName: 'Healthie waitlist', kind: 'waitlist', contactEmail: waitlist.email,
-          details: `Waitlist signup. Name: ${waitlist.name || 'not given'}. Phone: ${waitlist.phone || 'not given'}. Interest: ${waitlist.interest}. Consent: yes. No health information collected.` }) });
-      const data: any = await safeJson(res);
-      setWaitlistState(res.ok && data?.queued ? 'done' : 'error');
+      await sendForm('Healthie waitlist signup', {
+        name: waitlist.name || 'not given', email: waitlist.email, phone: waitlist.phone || 'not given',
+        interest: waitlist.interest, consent: 'yes',
+      });
+      setWaitlistState('done');
     } catch { setWaitlistState('error'); }
   };
   const [imgErr, setImgErr] = useState<Record<string, boolean>>({});

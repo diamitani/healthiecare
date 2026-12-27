@@ -15,6 +15,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import ClinicMap from '../components/ClinicMap.tsx';
+import { sendForm } from '../lib/forms.ts';
 import { FORMS_ENABLED } from '../lib/flags.ts';
 import { kindLabel } from '../lib/labels.ts';
 import HealthieLogo from '../components/HealthieLogo.tsx';
@@ -118,25 +119,12 @@ export default function ClinicDetailPage({
     setSubmitting(true);
     setReportError(null);
     try {
-      const res = await fetch('/api/clinics/report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clinicId: clinic.id,
-          clinicName: clinic.name,
-          reportKind,
-          issueType,
-          details,
-          city: clinic.city,
-          state: clinic.state,
-          zip: clinic.zip,
-          submitterEmail,
-          companyWebsiteTrap: honeypot,
-        }),
-      });
-      const data: any = (await safeJson(res)) || {};
-      if (!res.ok) throw new Error(data.error || 'Could not submit update.');
-      if (data.report) onReportSubmitted(data.report as ClinicReport);
+      if (!honeypot) {
+        await sendForm(reportKind === 'claim_clinic' ? 'Healthie clinic claim' : 'Healthie listing report', {
+          clinic: clinic.name, address: `${clinic.address}, ${clinic.city}, ${clinic.state} ${clinic.zip}`,
+          page: window.location.href, issue: issueType, details, email: submitterEmail || 'not given',
+        });
+      }
       setReportSuccess(true);
       setDetails('');
       setSubmitterEmail('');
@@ -431,7 +419,7 @@ export default function ClinicDetailPage({
               {reportSuccess && (
                 <div className="mt-4 flex items-center gap-2 rounded-lg border border-[#01696f]/30 bg-[#E7F2F2] p-3 text-sm text-[#01696f]">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  Thank you. Your update has been queued for review and saved locally.
+                  Thank you. Your update was sent.
                 </div>
               )}
 
