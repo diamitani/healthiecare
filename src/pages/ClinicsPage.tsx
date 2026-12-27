@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import ClinicMap from '../components/ClinicMap.tsx';
 import { US_STATES_AZ } from '../data/usStates.ts';
+import { DEV_TOOLS, FORMS_ENABLED } from '../lib/flags.ts';
+import { kindLabel } from '../lib/labels.ts';
 import { haversineMiles, isClinicOpenNow, resolveZipCenter } from '../lib/eligibility.ts';
 import { getZipCentroid } from '../lib/zipCentroids.ts';
 import type { Clinic, ClinicReport } from '../types/healthie.ts';
@@ -36,6 +38,7 @@ const SERVICE_OPTIONS = [
   'Pharmacy',
   "Women's Health",
   'Pediatrics',
+  'Substance Use',
 ];
 
 const FOCUS_OPTIONS = [
@@ -508,11 +511,12 @@ export default function ClinicsPage({
                 : 'Free & Sliding-Scale Clinic Directory'}
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-[#52605A]">
-              Search anonymously by ZIP, city, state, or care type across all 50 states and DC. Open any listing or OpenStreetMap pin for verified hours, sliding-scale thresholds, and intake checklists.
+              Search anonymously by ZIP, city, state, or care type across all 50 states and DC. Open any listing or map pin for address, phone, services and fee notes. Call before you go.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {DEV_TOOLS && (
             <button
               type="button"
               onClick={() => {
@@ -528,7 +532,9 @@ export default function ClinicsPage({
               <Globe className="h-3.5 w-3.5" />
               Live Deep Search
             </button>
+            )}
 
+            {FORMS_ENABLED && (
             <button
               type="button"
               onClick={() => {
@@ -541,6 +547,7 @@ export default function ClinicsPage({
               <Plus className="h-3.5 w-3.5 text-[#01696f]" />
               Submit Clinic
             </button>
+            )}
 
             <div className="inline-flex flex-wrap rounded-lg border border-[#E2DACB] bg-[#F5F1E7] p-1">
               <button
@@ -596,7 +603,7 @@ export default function ClinicsPage({
         </div>
 
         {/* Live Multi-Query Deep Search & Index Expansion Bar */}
-        {showDiscover && (
+        {DEV_TOOLS && showDiscover && (
           <div className="mt-6 rounded-xl border border-[#01696f]/35 bg-[#F5F1E7] p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="max-w-2xl">
@@ -766,7 +773,7 @@ export default function ClinicsPage({
         )}
 
         {/* Optional Community Submit a Clinic Panel */}
-        {showSubmit && (
+        {FORMS_ENABLED && showSubmit && (
           <div className="mt-6 rounded-xl border border-[#E2DACB] bg-[#F5F1E7] p-6">
             <div className="flex items-center justify-between">
               <h2 className="font-editorial text-2xl font-medium text-[#1B2420]">
@@ -997,17 +1004,6 @@ export default function ClinicsPage({
               </button>
               <button
                 type="button"
-                onClick={() => setOpenNowOnly((v) => !v)}
-                className={`rounded-md border px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
-                  openNowOnly
-                    ? 'border-[#1B2420] bg-[#1B2420] text-[#FDFBF6]'
-                    : 'border-[#E2DACB] bg-[#FDFBF6] text-[#52605A] hover:text-[#1B2420]'
-                }`}
-              >
-                Open Now
-              </button>
-              <button
-                type="button"
                 onClick={() => setPostedFeesOnly((v) => !v)}
                 className={`rounded-md border px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
                   postedFeesOnly
@@ -1048,7 +1044,7 @@ export default function ClinicsPage({
           </span>
 
           <div className="flex flex-wrap items-center gap-4">
-            {!showDiscover && (
+            {DEV_TOOLS && !showDiscover && (
               <button
                 type="button"
                 onClick={() => setShowDiscover(true)}
@@ -1099,7 +1095,7 @@ export default function ClinicsPage({
               No clinics match this radius and filter set
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-[#52605A]">
-              Expand to nationwide results, clear the &ldquo;Open Now&rdquo; filter, or run a live deep search to index additional clinics in this city.
+              Expand to nationwide results, clear filters.
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <button
@@ -1116,13 +1112,15 @@ export default function ClinicsPage({
               >
                 Show All Verified Clinics
               </button>
-              <button
+              {DEV_TOOLS && (
+<button
                 type="button"
                 onClick={() => setShowDiscover(true)}
                 className="rounded-lg border border-[#01696f] bg-[#FDFBF6] px-4 py-2 text-xs font-medium text-[#01696f] hover:bg-[#E7F2F2]"
               >
                 Run Live Deep Search
               </button>
+)}
             </div>
           </div>
         ) : viewMode === 'index' ? (
@@ -1239,12 +1237,7 @@ export default function ClinicsPage({
                   <tbody className="divide-y divide-[#E2DACB]/75 text-sm">
                     {pagedIndexClinics.map((clinic) => {
                       const isSaved = savedIds.includes(clinic.id);
-                      const costLabel =
-                        clinic.costType === 'free'
-                          ? 'Free Clinic ($0)'
-                          : clinic.costType === 'charity_care'
-                            ? '501(r) Charity Care'
-                            : 'FQHC Sliding Scale';
+                      const costLabel = kindLabel(clinic);
 
                       return (
                         <tr
@@ -1282,13 +1275,13 @@ export default function ClinicsPage({
                             </span>
                           </td>
                           <td className="px-3 py-3.5 align-top font-mono text-xs tabular-nums text-[#1B2420] whitespace-nowrap">
-                            &le;{clinic.slidingScaleMaxFpl}%
+                            {clinic.slidingScaleMaxFpl > 0 ? `≤${clinic.slidingScaleMaxFpl}%` : 'Call'}
                           </td>
                           <td className="max-w-[230px] px-3 py-3.5 align-top text-xs text-[#52605A]">
                             <div className="truncate">{clinic.services.slice(0, 3).join(' · ')}</div>
                           </td>
                           <td className="px-3 py-3.5 align-top font-mono text-xs tabular-nums text-[#52605A] whitespace-nowrap">
-                            {clinic.lastVerifiedAt || '2026-04-01'}
+                            {clinic.lastVerifiedAt || '—'}
                           </td>
                           <td className="py-3.5 pl-3 pr-5 align-top text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-2.5">
@@ -1391,12 +1384,7 @@ export default function ClinicsPage({
                   {visibleCardClinics.map((clinic) => {
                     const openStatus = isClinicOpenNow(clinic.hours);
                     const isSaved = savedIds.includes(clinic.id);
-                    const costLabel =
-                      clinic.costType === 'free'
-                        ? 'Free Clinic'
-                        : clinic.costType === 'charity_care'
-                          ? 'Hospital Charity Care'
-                          : 'FQHC Sliding Scale';
+                    const costLabel = kindLabel(clinic);
 
                     return (
                       <article
@@ -1415,7 +1403,7 @@ export default function ClinicsPage({
                               <span className="font-medium text-[#01696f]">{costLabel}</span>
                               <span className="mx-1.5" aria-hidden="true">·</span>
                               <span className="font-mono tabular-nums">
-                                &le;{clinic.slidingScaleMaxFpl}% FPL
+                                {clinic.slidingScaleMaxFpl > 0 ? `≤${clinic.slidingScaleMaxFpl}% FPL` : 'Call'}
                               </span>
                               {clinic.feeSchedule && (
                                 <>
@@ -1427,7 +1415,7 @@ export default function ClinicsPage({
                                 <>
                                   <span className="mx-1.5" aria-hidden="true">·</span>
                                   <span className="font-mono tabular-nums">
-                                    {clinic.distanceMiles} mi
+                                    {clinic.approximateLocation ? '~' : ''}{clinic.distanceMiles} mi
                                   </span>
                                 </>
                               )}
