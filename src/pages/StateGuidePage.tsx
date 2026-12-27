@@ -193,7 +193,7 @@ export default function StateGuidePage({
             State-by-State Free Clinic &amp; Coverage Guide
           </h1>
           <p className="mt-4 text-base leading-relaxed text-[#52605A]">
-            Every state from Alabama to Wyoming—plus DC and flagship deep coverage in Chicago &amp; Illinois—includes verified free clinics, sliding-scale FQHCs, hospital charity care systems, official Medicaid portals, and on-demand live clinic indexing.
+            Every state from Alabama to Wyoming—plus DC and flagship deep coverage in Chicago &amp; Illinois—includes free clinics, sliding-scale FQHCs, hospital charity care systems, official Medicaid portals, and on-demand live clinic indexing.
           </p>
         </div>
 

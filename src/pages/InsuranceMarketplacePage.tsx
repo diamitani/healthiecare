@@ -364,7 +364,7 @@ export default function InsuranceMarketplacePage({
             <div className="rounded-xl border border-[#E2DACB] bg-[#FDFBF6] p-6">
               <p className="text-xs font-medium text-[#01696f]">Need care before coverage starts?</p>
               <h3 className="mt-1.5 font-editorial text-2xl font-medium text-[#1B2420]">
-                Visit a verified free or sliding-scale clinic today
+                Visit a free or sliding-scale clinic today
               </h3>
               <p className="mt-2 text-sm text-[#52605A]">
                 Many health centers see uninsured patients and can help you apply for Medicaid or Marketplace coverage.

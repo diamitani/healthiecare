@@ -166,7 +166,7 @@ export default function HomePage({
                 )}
               </div>
               <p className="mt-2.5 font-editorial text-xs italic text-[#52605A]">
-                Fig. 1 — Free clinics, sliding-scale health centers, and academic hospital charity care in one verified nationwide guide.
+                Fig. 1 — Free clinics, sliding-scale health centers, and academic hospital charity care in one nationwide guide.
               </p>
             </div>
           </div>
