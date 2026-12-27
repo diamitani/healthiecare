@@ -64,6 +64,7 @@ export interface Clinic {
   contactRouteExists?: boolean;
   lastVerifiedAt: string;
   distanceMiles?: number;
+  approximateLocation?: boolean;
 }
 
 export interface RankedClinic extends Clinic {
