@@ -11,7 +11,7 @@ export function listingToClinic(r: any): Clinic {
     lat: Number.isFinite(r.lat) ? r.lat : Number.NaN,
     lng: Number.isFinite(r.lng) ? r.lng : Number.NaN, phone: r.phone, website: r.website,
     slidingScaleMaxFpl: r.sourceDirectory === 'hrsa-health-centers' ? 200 : 0,
-    feeSummary: r.slidingSchedule || r.eligibility || 'Sliding scale; call to confirm fee.',
+    feeSummary: [r.siteNote, r.slidingSchedule || r.eligibility || 'Sliding scale; call to confirm fee.'].filter(Boolean).join(' '),
     feeSchedule: r.verificationStatus === 'verified-price' ? {
       scheduleYear: '', checkedDate: r.checkedDate || '', sourceUrl: r.sourceUrl || '',
       tiers: [{ service: 'Posted schedule', incomeBand: r.slidingSchedule || '', postedFeeUsd: r.startingFeeUsd }],
