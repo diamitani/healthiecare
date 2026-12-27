@@ -4,4 +4,8 @@
 
 ## Start here
 
-- [Healthie home](https://healthie.longlivemonarch.com/)
+- [Healthie home](https://www.healthiecare.com/)
+- [Search clinics by ZIP](https://www.healthiecare.com/clinics)
+- [Clinics by state](https://www.healthiecare.com/free-clinics/)
+- [Seeing a doctor without insurance](https://www.healthiecare.com/guides/no-insurance/)
+- [Sliding-scale fees](https://www.healthiecare.com/guides/sliding-scale-fees/)

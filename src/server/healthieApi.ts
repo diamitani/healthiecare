@@ -11,6 +11,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { serviceLabels } from '../lib/labels.ts';
 
 export interface Listing {
   id: string;
@@ -34,6 +35,8 @@ export interface Listing {
   platformKey: 'healthie';
   lat: number | null;
   lng: number | null;
+  /** true when lat/lng is the ZIP area center, not the street address */
+  approximateLocation?: boolean;
 }
 
 const DATA = path.resolve(process.cwd(), 'data');
@@ -122,6 +125,22 @@ function startingFee(schedule: string): number | null {
   return m.length ? Math.min(...m) : null;
 }
 
+function sourcePoint(a: string | undefined, b: string | undefined): { lat: number | null; lng: number | null } {
+  const lat = Number(a), lng = Number(b);
+  return a && b && Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)
+    ? { lat, lng } : { lat: null, lng: null };
+}
+function loadZipCentroids(): Map<string, [number, number]> {
+  const file = path.resolve(process.cwd(), 'public', 'zip-centroids.csv');
+  const out = new Map<string, [number, number]>();
+  if (!fs.existsSync(file)) return out;
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    const [zip, lat, lng] = line.trim().split(',');
+    if (/^\d{5}$/.test(zip)) out.set(zip, [Number(lat), Number(lng)]);
+  }
+  return out;
+}
+
 export function loadListings(): Listing[] {
   if (cache) return cache;
   const out: Listing[] = [];
@@ -182,10 +201,18 @@ export function loadListings(): Listing[] {
           eligibility: r['eligibility'] || '',
           sourceUrl: r['source_url'] || '', checkedDate: r['checked_date'] || '',
           contactRouteExists: Boolean(r['phone'] || r['website']),
-          platformKey: 'healthie', lat: null, lng: null,
+          platformKey: 'healthie', ...sourcePoint(r['lat'], r['lng']),
         });
       }
     }
+  }
+  // Listings without their own coordinates are placed at their ZIP area center
+  // so ZIP and radius searches include them, and are flagged as approximate.
+  const centroids = loadZipCentroids();
+  for (const r of out) {
+    if (r.lat != null && r.lng != null) continue;
+    const c = centroids.get(zip5(r.zip));
+    if (c) { r.lat = c[0]; r.lng = c[1]; r.approximateLocation = true; }
   }
   // Source files contain exact duplicate rows (same name/address/phone);
   // suffix occurrences so every listing ID is unique and detail lookup exact.
@@ -226,26 +253,33 @@ export function searchClinics(p: SearchParams) {
   if (p.city) rows = rows.filter(r =>
     r.city.toLowerCase() === p.city!.toLowerCase());
   if (p.source) rows = rows.filter(r => r.sourceDirectory === p.source);
-  if (p.service) rows = rows.filter(r => r.services.some(s =>
-    s.toLowerCase().includes(p.service!.toLowerCase())));
+  if (p.service) {
+    const want = p.service.toLowerCase();
+    rows = rows.filter(r => r.services.some(s => s.toLowerCase().includes(want))
+      || serviceLabels(r.services).some(s => s.toLowerCase() === want));
+  }
   if (p.verifiedPriceOnly)
     rows = rows.filter(r => r.verificationStatus === 'verified-price');
   if (p.maxFeeUsd != null)
     rows = rows.filter(r => r.startingFeeUsd != null &&
       r.startingFeeUsd <= p.maxFeeUsd!);
-  if (p.zip) {
+  const hasCenter = Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
+  const hasRadius = hasCenter && p.radiusMiles != null && Number.isFinite(p.radiusMiles) && p.radiusMiles > 0;
+  if (p.zip && !hasRadius) {
     const z = p.zip.slice(0, 5);
-    const rank = (r: Listing) => r.zip === z ? 0
+    const rank = (r: Listing) => r.zip.slice(0, 5) === z ? 0
       : r.zip.slice(0, 3) === z.slice(0, 3) ? 1
       : r.zip.slice(0, 2) === z.slice(0, 2) ? 2 : 3;
     rows = [...rows].sort((a, b) => rank(a) - rank(b) ||
       (a.startingFeeUsd ?? 9999) - (b.startingFeeUsd ?? 9999));
     if (!p.state && !q) rows = rows.filter(r => rank(r) < 3);
   }
-  if (p.radiusMiles != null && Number.isFinite(p.radiusMiles) && p.radiusMiles > 0 &&
-      Number.isFinite(p.latitude) && Number.isFinite(p.longitude)) {
-    rows = rows.filter(r => r.lat != null && r.lng != null &&
-      haversineMiles(p.latitude!, p.longitude!, r.lat, r.lng) <= p.radiusMiles!);
+  if (hasCenter) {
+    // Nearest first, so the result limit never cuts off closer clinics.
+    const measured = rows.map(r => ({ r, d: r.lat != null && r.lng != null
+      ? haversineMiles(p.latitude!, p.longitude!, r.lat, r.lng) : Infinity }));
+    rows = measured.filter(m => !hasRadius || m.d <= p.radiusMiles!)
+      .sort((a, b) => a.d - b.d).map(m => m.r);
   }
   const total = rows.length;
   const limit = Math.min(Math.max(p.limit ?? 25, 1), 200);

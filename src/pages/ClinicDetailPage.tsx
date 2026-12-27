@@ -15,6 +15,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import ClinicMap from '../components/ClinicMap.tsx';
+import { FORMS_ENABLED } from '../lib/flags.ts';
+import { kindLabel } from '../lib/labels.ts';
 import HealthieLogo from '../components/HealthieLogo.tsx';
 import { formatTime12h, isClinicOpenNow } from '../lib/eligibility.ts';
 import type { Clinic, ClinicReport } from '../types/healthie.ts';
@@ -89,12 +91,8 @@ export default function ClinicDetailPage({
     }
   })();
 
-  const costLabel =
-    clinic.costType === 'free'
-      ? 'Free Clinic ($0 Care)'
-      : clinic.costType === 'charity_care'
-        ? 'Hospital Financial Assistance'
-        : 'FQHC Sliding-Scale Clinic';
+  const costLabel = kindLabel(clinic);
+  const hasHours = DAY_LABELS.some(({ key }) => clinic.hours[key]?.open);
 
   const clinicJsonLd = {
     '@context': 'https://schema.org',
@@ -110,11 +108,9 @@ export default function ClinicDetailPage({
       postalCode: clinic.zip,
       addressCountry: 'US',
     },
-    geo: {
-      '@type': 'GeoCoordinates',
-      latitude: clinic.lat,
-      longitude: clinic.lng,
-    },
+    ...(Number.isFinite(clinic.lat) && Number.isFinite(clinic.lng) && !clinic.approximateLocation
+      ? { geo: { '@type': 'GeoCoordinates', latitude: clinic.lat, longitude: clinic.lng } }
+      : {}),
   };
 
   async function handleSubmitReport(e: React.FormEvent) {
@@ -216,15 +212,21 @@ export default function ClinicDetailPage({
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#52605A]">
                 <span className="font-medium text-[#01696f]">{costLabel}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">
-                  Up to {clinic.slidingScaleMaxFpl}% FPL
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#01696f]" />
-                  Verified <span className="font-mono tabular-nums">{clinic.lastVerifiedAt}</span>
-                </span>
+                {clinic.slidingScaleMaxFpl > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums">Sliding scale, ask about income limits</span>
+                  </>
+                )}
+                {clinic.lastVerifiedAt && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1">
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#01696f]" />
+                      Checked <span className="font-mono tabular-nums">{clinic.lastVerifiedAt}</span>
+                    </span>
+                  </>
+                )}
               </div>
 
               <h1 className="mt-2 font-editorial text-4xl font-medium leading-[1.06] text-[#1B2420] sm:text-5xl">
@@ -282,12 +284,12 @@ export default function ClinicDetailPage({
                   {clinic.services.join(' · ')}
                 </dd>
               </div>
-              <div className="grid grid-cols-1 gap-1 py-5 sm:grid-cols-3 sm:gap-4">
-                <dt className="text-xs font-medium text-[#52605A]">Languages Spoken</dt>
-                <dd className="text-sm text-[#1B2420] sm:col-span-2">
-                  {clinic.languages.join(' · ')}
-                </dd>
-              </div>
+              {clinic.languages.length > 0 && (
+                <div className="grid grid-cols-1 gap-1 py-5 sm:grid-cols-3 sm:gap-4">
+                  <dt className="text-xs font-medium text-[#52605A]">Languages Spoken</dt>
+                  <dd className="text-sm text-[#1B2420] sm:col-span-2">{clinic.languages.join(' · ')}</dd>
+                </div>
+              )}
               <div className="grid grid-cols-1 gap-1 py-5 sm:grid-cols-3 sm:gap-4">
                 <dt className="text-xs font-medium text-[#52605A]">Verification Source</dt>
                 <dd className="text-sm text-[#1B2420] sm:col-span-2">
@@ -379,7 +381,10 @@ export default function ClinicDetailPage({
             <div className="rounded-xl border border-[#E2DACB] bg-[#FDFBF6] p-6">
               <h2 className="font-editorial text-2xl font-medium text-[#1B2420]">Operating Hours</h2>
               <div className="mt-4 divide-y divide-[#E2DACB]/80">
-                {DAY_LABELS.map(({ key, label }) => {
+                {!hasHours && (
+                  <p className="py-2.5 text-sm text-[#52605A]">Hours are not listed. Call before you go.</p>
+                )}
+                {hasHours && DAY_LABELS.map(({ key, label }) => {
                   const slot = clinic.hours[key];
                   const isClosed = !slot || slot.closed || !slot.open;
                   return (
@@ -394,13 +399,13 @@ export default function ClinicDetailPage({
                   );
                 })}
               </div>
-              {clinic.hours.notes && (
+              {hasHours && clinic.hours.notes && (
                 <p className="mt-3 text-xs text-[#52605A]">{clinic.hours.notes}</p>
               )}
             </div>
 
             {/* Report Outdated Info / Claim Clinic */}
-            <div className="rounded-xl border border-[#E2DACB] bg-[#FDFBF6] p-6 no-print">
+            {FORMS_ENABLED && (<div className="rounded-xl border border-[#E2DACB] bg-[#FDFBF6] p-6 no-print">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-semibold text-[#1B2420]">
@@ -500,7 +505,7 @@ export default function ClinicDetailPage({
                   </button>
                 </form>
               )}
-            </div>
+            </div>)}
           </div>
 
           {/* Right Sticky Contact, Directions & Free OpenStreetMap Column */}

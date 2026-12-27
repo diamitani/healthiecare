@@ -9,6 +9,8 @@ import {
   Search,
 } from 'lucide-react';
 import { isClinicOpenNow } from '../lib/eligibility.ts';
+import { FORMS_ENABLED } from '../lib/flags.ts';
+import { kindLabel } from '../lib/labels.ts';
 import type { Clinic } from '../types/healthie.ts';
 import { fmtCount, useDirectoryStats } from '../lib/useDirectoryStats.ts';
 import { safeJson } from '../lib/fetchJson.ts';
@@ -51,7 +53,7 @@ const HOME_FAQS = [
   },
   {
     q: 'How are clinic hours and eligibility rules kept up to date?',
-    a: 'Every listing displays its Last Verified date and source attribution (HRSA, Illinois Free Clinic Association, or hospital policy), plus a one-click Report Update button so clinics and neighbors can flag changes immediately.',
+    a: 'Listings come from public sources such as HRSA, the Indian Health Service, Title X and Ryan White directories, and show a source. Hours, fees and openings change, so call before you go.',
   },
 ];
 
@@ -61,7 +63,7 @@ export default function HomePage({
   onNavigate,
   onToggleSave,
 }: HomePageProps) {
-  const [heroZip, setHeroZip] = useState('60607');
+  const [heroZip, setHeroZip] = useState('');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [waitlist, setWaitlist] = useState({ name: '', email: '', phone: '', interest: 'Finding affordable care', consent: false });
   const [waitlistState, setWaitlistState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
@@ -87,7 +89,7 @@ export default function HomePage({
 
   function handleHeroSearch(e: React.FormEvent) {
     e.preventDefault();
-    onNavigate('clinics', { zip: heroZip.trim() || '60607' });
+    onNavigate('clinics', { zip: heroZip.trim() });
   }
 
   return (
@@ -99,7 +101,7 @@ export default function HomePage({
             <div className="flex flex-col justify-between lg:col-span-6">
               <div>
                 <p className="text-xs font-medium text-[#01696f]">
-                  All 50 States &amp; DC · Verified Public Safety-Net Directory
+                  All 50 States &amp; DC · Public Safety-Net Directory
                 </p>
                 <h1 className="mt-3 font-editorial text-5xl font-medium leading-[1.03] tracking-tight text-[#1B2420] sm:text-6xl">
                   Find Free and affordable health care near you
@@ -222,12 +224,7 @@ export default function HomePage({
             {featuredClinics.map((clinic) => {
               const openStatus = isClinicOpenNow(clinic.hours);
               const isSaved = savedIds.includes(clinic.id);
-              const costLabel =
-                clinic.costType === 'free'
-                  ? 'Free Clinic'
-                  : clinic.costType === 'charity_care'
-                    ? 'Hospital Charity Care'
-                    : 'FQHC Sliding Scale';
+              const costLabel = kindLabel(clinic);
 
               return (
                 <article
@@ -241,7 +238,7 @@ export default function HomePage({
                         <span className="font-medium text-[#01696f]">{costLabel}</span>
                         <span className="mx-1.5" aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">
-                          &le;{clinic.slidingScaleMaxFpl}% FPL
+                          ≤{clinic.slidingScaleMaxFpl}% FPL
                         </span>
                       </div>
                       <button
@@ -409,6 +406,7 @@ export default function HomePage({
       </section>
 
       {/* Waitlist */}
+      {FORMS_ENABLED && (
       <section className="border-b border-[#E2DACB] bg-[#FDFBF6] py-20 lg:py-24">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
@@ -435,6 +433,7 @@ export default function HomePage({
           </div>
         </div>
       </section>
+      )}
 
       {/* Editorial FAQ */}
       <section className="border-b border-[#E2DACB] bg-[#F5F1E7] py-20">

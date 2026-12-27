@@ -11,6 +11,8 @@ import {
   Search,
   TableProperties,
 } from 'lucide-react';
+import { DEV_TOOLS } from '../lib/flags.ts';
+import { kindLabel } from '../lib/labels.ts';
 import { STATE_ACCESS_GUIDES } from '../data/stateGuides.ts';
 import type { Clinic } from '../types/healthie.ts';
 import { fmtCount, useDirectoryStats } from '../lib/useDirectoryStats.ts';
@@ -350,10 +352,10 @@ export default function StateGuidePage({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="font-editorial text-2xl font-medium text-[#1B2420]">
-                        Verified Healthie Clinics in {selectedState.name}
+                        Healthie Clinics in {selectedState.name}
                       </h3>
                       <p className="mt-0.5 font-mono text-xs tabular-nums text-[#52605A]">
-                        {selectedClinics.length} verified location{selectedClinics.length === 1 ? '' : 's'} indexed
+                        {selectedClinics.length} location{selectedClinics.length === 1 ? '' : 's'} indexed
                       </p>
                     </div>
 
@@ -373,6 +375,7 @@ export default function StateGuidePage({
                       >
                         View on Map
                       </button>
+                      {DEV_TOOLS && (
                       <button
                         type="button"
                         disabled={discovering || importingHrsa}
@@ -388,6 +391,8 @@ export default function StateGuidePage({
                           <>Import HRSA FQHCs</>
                         )}
                       </button>
+                      )}
+                      {DEV_TOOLS && (
                       <button
                         type="button"
                         disabled={discovering || importingHrsa}
@@ -406,6 +411,7 @@ export default function StateGuidePage({
                           </>
                         )}
                       </button>
+                      )}
                     </div>
                   </div>
 
@@ -453,12 +459,7 @@ export default function StateGuidePage({
                   {selectedClinics.length > 0 ? (
                     <div className="mt-4 space-y-3">
                       {selectedClinics.slice(0, 8).map((clinic) => {
-                        const costLabel =
-                          clinic.costType === 'free'
-                            ? 'Free Clinic ($0)'
-                            : clinic.costType === 'charity_care'
-                              ? 'Hospital Charity Care'
-                              : 'Sliding-Scale FQHC';
+                        const costLabel = kindLabel(clinic);
                         return (
                           <article
                             key={clinic.id}
@@ -471,7 +472,7 @@ export default function StateGuidePage({
                                   <span className="font-medium text-[#01696f]">{costLabel}</span>
                                   <span className="mx-1.5" aria-hidden="true">·</span>
                                   <span className="font-mono tabular-nums">
-                                    &le;{clinic.slidingScaleMaxFpl}% FPL
+                                    ≤{clinic.slidingScaleMaxFpl}% FPL
                                   </span>
                                 </div>
                                 <h4 className="mt-0.5 font-editorial text-xl font-medium text-[#1B2420]">
@@ -504,7 +505,7 @@ export default function StateGuidePage({
                     </div>
                   ) : (
                     <div className="mt-4 rounded-lg border border-[#E2DACB] bg-[#F5F1E7]/60 p-4 text-xs leading-relaxed text-[#52605A]">
-                      Click <strong>Deep Search More Clinics</strong> above to index live verified free clinics, FQHCs, and hospital charity care facilities in {selectedState.name}.
+                      Open the full index or the map above to search every listing in {selectedState.name}.
                     </div>
                   )}
                 </div>

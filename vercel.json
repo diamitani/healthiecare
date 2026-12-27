@@ -1,15 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "functions": {
     "api/**/*.ts": {
-      "includeFiles": "{data/**,docs/openapi.json}",
+      "includeFiles": "{data/**,docs/openapi.json,public/zip-centroids.csv}",
       "maxDuration": 60
     }
   },
   "rewrites": [
-    {
-      "source": "/mcp",
-      "destination": "/api/mcp"
-    }
+    { "source": "/mcp", "destination": "/api/mcp" },
+    { "source": "/clinic/:id", "destination": "/app.html" }
   ]
 }

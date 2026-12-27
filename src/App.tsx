@@ -30,36 +30,64 @@ interface RouteState {
   viewMode?: 'split' | 'grid' | 'map' | 'index';
 }
 
-function parseHashRoute(hash: string): RouteState {
-  const clean = hash.replace(/^#\/?/, '').trim();
-  if (!clean || clean === 'home') return { page: 'home' };
-  if (clean === 'clinics') return { page: 'clinics' };
-  if (clean === 'index') return { page: 'clinics', viewMode: 'index' };
+const PATHS: Record<PageRoute, string> = {
+  home: '/',
+  clinics: '/clinics',
+  clinic_detail: '/clinics',
+  charity_care: '/charity-care',
+  insurance: '/insurance',
+  states: '/states',
+};
+
+const PAGE_META: Record<PageRoute, [string, string]> = {
+  home: ['Healthie: Find Free & Affordable Health Care Near You', 'Search free and sliding-scale clinics by ZIP code across the US. No account needed.'],
+  clinics: ['Find Free & Sliding-Scale Clinics by ZIP Code | Healthie', 'Search community health centers and low-cost clinics by ZIP code, city or state, with map and phone numbers.'],
+  clinic_detail: ['Clinic details | Healthie', 'Address, phone, services and fee notes for a low-cost clinic.'],
+  charity_care: ['Hospital Charity Care: Help With Medical Bills | Healthie', 'How nonprofit hospital financial assistance works and where to apply.'],
+  insurance: ['Low-Cost Health Insurance, Medicaid & CHIP Options | Healthie', 'Medicaid, CHIP and marketplace options for people with low or no income.'],
+  states: ['Free Clinics and Coverage by State | Healthie', 'State-by-state guide to low-cost care, Medicaid and marketplace links.'],
+};
+
+/** Reads the current URL. Old "#/..." links are still understood. */
+function parseRoute(): RouteState {
+  const { hash, pathname, search } = window.location;
+  const legacy = hash.startsWith('#/');
+  const clean = (legacy ? hash.slice(2) : pathname).replace(/^\/+|\/+$/g, '').trim();
+  const query = new URLSearchParams(search);
+  if (clean === 'clinics') {
+    return { page: 'clinics', zip: query.get('zip') || undefined, stateCode: query.get('state')?.toUpperCase() || undefined };
+  }
+  if (clean === 'index') return { page: 'clinics', viewMode: 'index', stateCode: query.get('state')?.toUpperCase() || undefined };
   if (clean.startsWith('clinic/')) {
     return { page: 'clinic_detail', clinicSlug: decodeURIComponent(clean.slice(7)) };
   }
   if (clean === 'charity-care') return { page: 'charity_care' };
   if (clean === 'insurance') return { page: 'insurance' };
-  if (clean === 'states') return { page: 'states' };
+  if (clean === 'states') return { page: 'states', stateCode: query.get('state')?.toUpperCase() || undefined };
   return { page: 'home' };
 }
 
-function toHash(route: RouteState): string {
-  switch (route.page) {
-    case 'clinics':
-      return route.viewMode === 'index' ? '#/index' : '#/clinics';
-    case 'clinic_detail':
-      return route.clinicSlug ? `#/clinic/${encodeURIComponent(route.clinicSlug)}` : '#/clinics';
-    case 'charity_care':
-      return '#/charity-care';
-    case 'insurance':
-      return '#/insurance';
-    case 'states':
-      return '#/states';
-    case 'home':
-    default:
-      return '#/home';
+function toPath(route: RouteState): string {
+  if (route.page === 'clinic_detail') {
+    return route.clinicSlug ? `/clinic/${encodeURIComponent(route.clinicSlug)}` : '/clinics';
   }
+  const query = new URLSearchParams();
+  if (route.page === 'clinics' && route.zip) query.set('zip', route.zip);
+  if (route.stateCode) query.set('state', route.stateCode);
+  const base = route.page === 'clinics' && route.viewMode === 'index' ? '/index' : PATHS[route.page];
+  return query.toString() ? `${base}?${query}` : base;
+}
+
+function setMeta(title: string, description: string, path: string) {
+  document.title = title;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+  let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!canonical) {
+    canonical = document.createElement('link');
+    canonical.rel = 'canonical';
+    document.head.appendChild(canonical);
+  }
+  canonical.href = `https://www.healthiecare.com${path}`;
 }
 
 const NAV_ITEMS: Array<{ page: PageRoute; label: string }> = [
@@ -70,7 +98,7 @@ const NAV_ITEMS: Array<{ page: PageRoute; label: string }> = [
 ];
 
 export default function App() {
-  const [route, setRoute] = useState<RouteState>(() => parseHashRoute(window.location.hash));
+  const [route, setRoute] = useState<RouteState>(() => parseRoute());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [navSearch, setNavSearch] = useState('');
   const [fetchedClinic, setFetchedClinic] = useState<Clinic | null>(null);
@@ -83,21 +111,27 @@ export default function App() {
   const [savedIds, setSavedIds] = useState<string[]>(() => loadSavedClinicIds());
   const [, setReports] = useState<ClinicReport[]>(() => loadLocalReports());
 
-  // Sync with browser Back / Forward hash changes
+  // Sync with browser Back / Forward, and move old "#/" links to clean URLs
   useEffect(() => {
-    const onHashChange = () => {
-      setRoute(parseHashRoute(window.location.hash));
+    const sync = () => {
+      const next = parseRoute();
+      if (window.location.hash.startsWith('#/')) window.history.replaceState(null, '', toPath(next));
+      setRoute(next);
       setMobileMenuOpen(false);
-      window.scrollTo({ top: 0, behavior: 'auto' });
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    sync();
+    window.addEventListener('popstate', sync);
+    window.addEventListener('hashchange', sync);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener('hashchange', sync);
+    };
   }, []);
 
   // Hydrate silently from server store (Supabase when configured, or local server JSON)
   useEffect(() => {
     let active = true;
-    fetch('/api/directory')
+    (import.meta.env?.DEV ? fetch('/api/directory') : Promise.reject())
       .then((res) => (res.ok ? safeJson(res) : null))
       .then((data) => {
         if (!active || !data) return;
@@ -145,9 +179,9 @@ export default function App() {
       };
       setRoute(next);
       setMobileMenuOpen(false);
-      const nextHash = toHash(next);
-      if (window.location.hash !== nextHash) {
-        window.history.pushState(null, '', nextHash);
+      const nextPath = toPath(next);
+      if (window.location.pathname + window.location.search !== nextPath) {
+        window.history.pushState(null, '', nextPath);
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
@@ -205,6 +239,15 @@ export default function App() {
   }, [route.page, route.clinicSlug, localClinic]);
 
   const activeClinic = localClinic || fetchedClinic;
+
+  useEffect(() => {
+    let [title, description] = PAGE_META[route.page];
+    if (route.page === 'clinic_detail' && activeClinic) {
+      title = `${activeClinic.name}, ${activeClinic.city}, ${activeClinic.state} | Healthie`;
+      description = `${activeClinic.name} at ${activeClinic.address}, ${activeClinic.city}, ${activeClinic.state} ${activeClinic.zip}. Phone, services and fee notes.`;
+    }
+    setMeta(title, description, toPath({ page: route.page, clinicSlug: route.clinicSlug, viewMode: route.viewMode }));
+  }, [route, activeClinic]);
 
   // Nearby is anchored to this clinic's ZIP/state, fetched from the full
   // directory. Seed-only distance sorting previously used 0,0 coordinates
@@ -433,6 +476,12 @@ export default function App() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-6">
+            <a href="/free-clinics/" className="hover:text-[#1B2420]">Clinics by state</a>
+            <a href="/services/dental/" className="hover:text-[#1B2420]">Low-cost dental</a>
+            <a href="/services/mental-health/" className="hover:text-[#1B2420]">Mental health</a>
+            <a href="/guides/no-insurance/" className="hover:text-[#1B2420]">No insurance guide</a>
+            <a href="/guides/sliding-scale-fees/" className="hover:text-[#1B2420]">Sliding-scale fees</a>
+            <a href="/about/" className="hover:text-[#1B2420]">About</a>
             {NAV_ITEMS.map((item) => (
               <button
                 key={item.page}
