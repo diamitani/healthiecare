@@ -1239,7 +1239,7 @@ export default function ClinicsPage({
                             </div>
                             <div className="mt-0.5 text-xs text-[#52605A]">
                               {clinic.phone}
-                              {clinic.walkIn ? ' · Walk-in accepted' : ' · By appointment'}
+                              {clinic.walkIn ? ' · Walk-in accepted' : ''}
                               {clinic.feeSchedule ? ' · Posted fee schedule' : ''}
                             </div>
                           </td>

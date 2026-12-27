@@ -157,7 +157,7 @@ export default function InsuranceMarketplacePage({
 
             {fplPercent >= 100 && fplPercent <= 200 && (
               <p className="mt-4 border-t border-[#E2DACB] pt-3.5 text-xs leading-relaxed text-[#01696f]">
-                <strong>Important ACA tip:</strong> Between 100% and 200% FPL, always compare <strong>Silver</strong> plans on HealthCare.gov or your state exchange. Only Silver plans unlock federal Cost-Sharing Reductions (CSR) that slash deductibles from thousands of dollars down to $0–$1,200.
+                <strong>Important ACA tip:</strong> Between 100% and 200% FPL, always compare <strong>Silver</strong> plans on HealthCare.gov or your state exchange. Only Silver plans unlock federal Cost-Sharing Reductions (CSR) that lower deductibles and copays.
               </p>
             )}
           </div>
@@ -333,13 +333,15 @@ export default function InsuranceMarketplacePage({
                     </div>
 
                     <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2DACB]/80 pt-4">
-                      <a
+                      {plan.phone && (
+<a
                         href={`tel:${plan.phone.replace(/[^\d+]/g, '')}`}
                         className="inline-flex items-center gap-1.5 font-mono text-xs font-medium tabular-nums text-[#1B2420] hover:text-[#01696f]"
                       >
                         <Phone className="h-3.5 w-3.5 text-[#01696f]" />
                         {plan.phone}
                       </a>
+)}
 
                       <a
                         href={plan.applyUrl}
@@ -365,7 +367,7 @@ export default function InsuranceMarketplacePage({
                 Visit a verified free or sliding-scale clinic today
               </h3>
               <p className="mt-2 text-sm text-[#52605A]">
-                FQHCs and community clinics treat uninsured patients right away and have certified navigators on staff who can enroll you in Medicaid or ACA plans during your visit.
+                Many health centers see uninsured patients and can help you apply for Medicaid or Marketplace coverage.
               </p>
               <button
                 type="button"
@@ -382,7 +384,7 @@ export default function InsuranceMarketplacePage({
                 Check 501(r) Hospital Charity Care eligibility
               </h3>
               <p className="mt-2 text-sm text-[#52605A]">
-                Even if you were uninsured during an ER visit or hospital stay, federal and state charity care laws allow retroactive bill forgiveness up to 240 days after billing.
+                If you were uninsured for an ER visit or hospital stay, ask the hospital about financial assistance. Federal rules give at least 240 days from the first bill to apply.
               </p>
               <button
                 type="button"

@@ -50,10 +50,10 @@ export default function CharityCarePage() {
             IRS Section 501(r) &amp; State Hospital Financial Assistance Guide
           </p>
           <h1 className="mt-2 font-editorial text-4xl font-medium leading-[1.06] text-[#1B2420] sm:text-5xl">
-            How to Apply for Hospital Charity Care &amp; Eligible University Systems
+            How to Apply for Hospital Charity Care 
           </h1>
           <p className="mt-4 text-base leading-relaxed text-[#52605A]">
-            Every nonprofit hospital and academic medical center in the United States is legally required to maintain a Financial Assistance Policy (charity care). Whether you are uninsured or facing a high deductible, you may qualify for 100% bill forgiveness or a steep sliding discount.
+            Nonprofit hospitals in the United States must keep a written Financial Assistance Policy (charity care). If you are uninsured or cannot pay a bill, you may qualify for free or discounted care.
           </p>
         </div>
 
@@ -117,10 +117,10 @@ export default function CharityCarePage() {
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
               <p className="text-xs font-medium text-[#01696f]">
-                Verified Academic &amp; Nonprofit Hospital Policies
+                Public &amp; Nonprofit Hospital Policies
               </p>
               <h2 className="mt-1.5 font-editorial text-3xl font-medium text-[#1B2420] sm:text-4xl">
-                Eligible University &amp; Hospital Systems
+                Hospital Financial Assistance Policies
               </h2>
             </div>
 
@@ -222,7 +222,9 @@ export default function CharityCarePage() {
                           ? 'Likely 100% Free'
                           : likelyDiscount
                             ? 'Likely Sliding Discount'
-                            : `Cap ${sys.partialDiscountMaxFpl}% FPL`}
+                            : sys.partialDiscountMaxFpl > 0
+                              ? `Limit ${sys.partialDiscountMaxFpl}% FPL`
+                              : 'Check policy'}
                       </span>
                     </div>
 
@@ -235,13 +237,13 @@ export default function CharityCarePage() {
                       <div className="flex justify-between gap-4">
                         <dt className="text-[#52605A]">100% Bill Forgiveness</dt>
                         <dd className="font-mono font-medium tabular-nums text-[#01696f]">
-                          Up to {sys.fullForgivenessFpl}% FPL
+                          {sys.fullForgivenessFpl > 0 ? `Up to ${sys.fullForgivenessFpl}% FPL` : 'Check policy'}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-4">
                         <dt className="text-[#52605A]">Sliding Discount Ceiling</dt>
                         <dd className="font-mono tabular-nums text-[#1B2420]">
-                          Up to {sys.partialDiscountMaxFpl}% FPL
+                          {sys.partialDiscountMaxFpl > 0 ? `Up to ${sys.partialDiscountMaxFpl}% FPL` : 'Check policy'}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-4">
@@ -252,6 +254,7 @@ export default function CharityCarePage() {
                   </div>
 
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2DACB]/80 pt-4">
+                    {sys.phone ? (
                     <a
                       href={`tel:${sys.phone.replace(/[^0-9+]/g, '')}`}
                       className="inline-flex items-center gap-1.5 font-mono text-xs text-[#1B2420] hover:text-[#01696f]"
@@ -259,6 +262,7 @@ export default function CharityCarePage() {
                       <Phone className="h-3.5 w-3.5 text-[#01696f]" />
                       {sys.phone}
                     </a>
+                    ) : <span />}
                     <a
                       href={sys.policyUrl}
                       target="_blank"

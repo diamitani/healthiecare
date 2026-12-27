@@ -472,7 +472,7 @@ export default function StateGuidePage({
                                   <span className="font-medium text-[#01696f]">{costLabel}</span>
                                   <span className="mx-1.5" aria-hidden="true">·</span>
                                   <span className="font-mono tabular-nums">
-                                    ≤{clinic.slidingScaleMaxFpl}% FPL
+                                    {clinic.slidingScaleMaxFpl > 0 ? `≤${clinic.slidingScaleMaxFpl}% FPL` : 'Call'}
                                   </span>
                                 </div>
                                 <h4 className="mt-0.5 font-editorial text-xl font-medium text-[#1B2420]">
