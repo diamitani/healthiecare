@@ -43,7 +43,7 @@ const rows = loadListings().filter((r) => {
 
 const card = (r: Listing) => {
   const services = serviceLabels(r.services).slice(0, 8).join(', ');
-  return `<div class="card"><h3><a href="/clinic/${encodeURIComponent(r.id)}">${esc(r.name)}</a></h3><p>${esc([r.address, titleCase(r.city), `${r.state} ${r.zip}`].filter(Boolean).join(', '))}</p>${r.phone ? `<p><a href="tel:${esc(r.phone.replace(/[^\d+]/g, ''))}">${esc(r.phone)}</a></p>` : ''}${services ? `<p>${esc(services)}</p>` : ''}</div>`;
+  return `<div class="card"><h3><a href="/clinic/${encodeURIComponent(r.id)}">${esc(r.name)}</a></h3><p>${esc([r.address, titleCase(r.city), `${r.state} ${r.zip}`].filter(Boolean).join(', '))}</p>${r.phone ? `<p><a href="tel:${esc(r.phone.replace(/[^\d+]/g, ''))}">${esc(r.phone)}</a></p>` : ''}${services ? `<p>${esc(services)}</p>` : ''}${r.siteNote ? `<p class="note">${esc(r.siteNote)}</p>` : ''}</div>`;
 };
 const byName = (a: Listing, b: Listing) => a.name.localeCompare(b.name);
 const group = (list: Listing[], key: (r: Listing) => string) => {
