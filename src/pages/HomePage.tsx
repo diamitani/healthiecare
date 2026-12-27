@@ -239,7 +239,7 @@ export default function HomePage({
                         <span className="font-medium text-[#01696f]">{costLabel}</span>
                         <span className="mx-1.5" aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">
-                          ≤{clinic.slidingScaleMaxFpl}% FPL
+                          {clinic.slidingScaleMaxFpl > 0 ? `≤${clinic.slidingScaleMaxFpl}% FPL` : 'Call'}
                         </span>
                       </div>
                       <button

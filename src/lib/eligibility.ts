@@ -2,8 +2,8 @@ import { STATE_BY_CODE } from '../data/usStates.ts';
 import type { Clinic, HoursSchedule, InsuranceProgram, RankedClinic } from '../types/healthie.ts';
 
 // 2026 Contiguous US HHS Federal Poverty Level baseline
-const FPL_BASE_1_PERSON = 15650;
-const FPL_PER_ADDITIONAL = 5500;
+const FPL_BASE_1_PERSON = 15960;
+const FPL_PER_ADDITIONAL = 5680;
 
 export interface RedactionResult {
   redactedText: string;
