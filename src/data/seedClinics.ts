@@ -1,3 +1,4 @@
+import { applySeedChecks } from './seedChecked.ts';
 import { MIDWEST_CLINICS } from './clinicsMidwest.ts';
 import { NORTHEAST_CLINICS } from './clinicsNortheast.ts';
 import { SOUTH_CLINICS } from './clinicsSouth.ts';
@@ -28,7 +29,7 @@ const EXTENDED_WEEKDAY_SAT_HOURS = {
   sun: { open: '', close: '', closed: true },
 };
 
-export const INITIAL_CLINICS: Clinic[] = attachVerifiedFeeSchedules([
+export const INITIAL_CLINICS: Clinic[] = applySeedChecks(attachVerifiedFeeSchedules([
   // =========================================================================
   // CHICAGO — VERIFIED FREE CLINICS, FQHCs & HOSPITAL CHARITY CARE
   // =========================================================================
@@ -617,7 +618,7 @@ export const INITIAL_CLINICS: Clinic[] = attachVerifiedFeeSchedules([
   ...MIDWEST_CLINICS,
   ...SOUTH_CLINICS,
   ...WEST_CLINICS,
-]);
+]));
 
 export const INSURANCE_PROGRAMS: InsuranceProgram[] = [
   {
@@ -629,7 +630,7 @@ export const INSURANCE_PROGRAMS: InsuranceProgram[] = [
     medicaidExpansionRequired: true,
     minFpl: 0,
     maxFpl: 138,
-    costSummary: '$0 monthly premium and $0–$3.90 minimal copays for Illinois adults up to 138% FPL',
+    costSummary: 'Little or no cost for Illinois adults up to 138% FPL. Work requirements begin January 1, 2027',
     docsRequired: 'Proof of Illinois residency, photo ID, and current monthly income proof',
     applyUrl: 'https://abe.illinois.gov',
     lastVerifiedAt: '2026-12-14',
@@ -656,11 +657,11 @@ export const INSURANCE_PROGRAMS: InsuranceProgram[] = [
     state: 'IL',
     medicaidExpansionRequired: false,
     minFpl: 0,
-    maxFpl: 200,
-    costSummary: '$0 free healthcare across Cook County Health hospitals & clinics for uninsured residents <=200% FPL',
+    maxFpl: 350,
+    costSummary: 'CareLink discount program at Cook County Health: 100% up to 250% FPL, 50% up to 350%',
     docsRequired: 'Cook County address proof, ID, and 30 days of household income',
-    applyUrl: 'https://cookcountyhealth.org/patients-visitors/financial-assistance/',
-    lastVerifiedAt: '2026-12-16',
+    applyUrl: 'https://cookcountyhealth.org/carelink/',
+    lastVerifiedAt: '2026-12-26',
   },
   {
     id: 'us-medicaid-expansion',
@@ -685,7 +686,7 @@ export const INSURANCE_PROGRAMS: InsuranceProgram[] = [
     medicaidExpansionRequired: false,
     minFpl: 100,
     maxFpl: 150,
-    costSummary: 'Often $0–$20/month premium after tax credit with sharply lowered deductible (~$0–$300) and copays',
+    costSummary: 'Premium depends on income and plan after tax credit, with a much lower deductible and copays',
     docsRequired: 'Projected annual household income, ZIP code, and tax household size',
     applyUrl: 'https://www.healthcare.gov',
     lastVerifiedAt: '2026-12-12',
