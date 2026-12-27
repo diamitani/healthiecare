@@ -1,3 +1,4 @@
+import { kindLabel } from '../lib/labels.ts';
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { Clinic } from '../types/healthie.ts';
@@ -151,12 +152,7 @@ export default function ClinicMap({
             zIndexOffset: isSelected ? 500 : 0,
           });
 
-      const costLabel =
-        clinic.costType === 'free'
-          ? 'Free Clinic'
-          : clinic.costType === 'charity_care'
-            ? 'Hospital Charity Care'
-            : 'Sliding-Scale FQHC';
+      const costLabel = kindLabel(clinic);
 
       const popupDiv = document.createElement('div');
       popupDiv.style.minWidth = '215px';
@@ -166,7 +162,7 @@ export default function ClinicMap({
       metaEl.style.fontSize = '11px';
       metaEl.style.color = '#52605A';
       metaEl.style.marginBottom = '4px';
-      metaEl.textContent = `${costLabel} · Up to ${clinic.slidingScaleMaxFpl}% FPL`;
+      metaEl.textContent = clinic.approximateLocation ? `${costLabel} · Pin shows ZIP area` : costLabel;
 
       const titleEl = document.createElement('div');
       titleEl.style.fontFamily = '"Cormorant Garamond", serif';
@@ -233,7 +229,7 @@ export default function ClinicMap({
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#235A5E]" aria-hidden="true" />
-            Sliding-Scale FQHC
+            Sliding Scale
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#A85C2A]" aria-hidden="true" />
