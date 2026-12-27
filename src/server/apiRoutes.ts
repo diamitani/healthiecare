@@ -64,30 +64,9 @@ function doSearch(q: Record<string, unknown>) {
   });
 }
 
-function queueCorrection(body: Record<string, unknown>) {
-  const name = String(body.clinicName || '').trim();
-  const details = String(body.details || '').trim();
-  if (!name || !details) return { error: 'clinicName and details required' };
-  const rec = {
-    id: crypto.randomUUID(), platformKey: 'healthie',
-    clinicId: body.clinicId || null, clinicName: name,
-    kind: body.kind || 'outdated-info', details,
-    contactEmail: body.contactEmail || null, status: 'pending',
-    createdAt: new Date().toISOString(),
-  };
-  // Serverless filesystems are read-only outside /tmp; queue there and
-  // never fail the request (Supabase corrections table is durable home).
-  try {
-    const file = process.env.VERCEL
-      ? '/tmp/healthie-corrections-queue.json'
-      : path.resolve(process.cwd(), 'data', 'corrections-queue.json');
-    const existing = fs.existsSync(file)
-      ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
-    existing.push(rec);
-    fs.writeFileSync(file, JSON.stringify(existing, null, 2));
-  } catch { /* queued in-memory only on this instance */ }
-  return { queued: true, id: rec.id, status: 'pending',
-    note: 'Queued for review. Nothing was sent.' };
+function queueCorrection(_body: Record<string, unknown>) {
+  // Nothing here can keep a submission, so say so instead of accepting it.
+  return { error: 'Corrections are not accepted over the API. Use the report form on the listing page at https://www.healthiecare.com' };
 }
 
 export const MCP_TOOLS = [

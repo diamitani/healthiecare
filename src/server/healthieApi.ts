@@ -37,6 +37,8 @@ export interface Listing {
   lng: number | null;
   /** true when lat/lng is the ZIP area center, not the street address */
   approximateLocation?: boolean;
+  /** Plain warning about who the site serves or how little it is open */
+  siteNote?: string;
 }
 
 const DATA = path.resolve(process.cwd(), 'data');
@@ -125,6 +127,15 @@ function startingFee(schedule: string): number | null {
   return m.length ? Math.min(...m) : null;
 }
 
+function siteNote(r: Record<string, string>): string {
+  const hours = Number(r['Hours per week (HRSA)']);
+  return [
+    r['Setting'] === 'Co-located with School' ? 'School-based site: it may serve only students and their families. Call first.' : '',
+    r['Location type'] === 'Mobile' ? 'Mobile unit: call to find out where and when it stops.' : '',
+    r['Location type'] === 'Seasonal' ? 'Seasonal site: call to confirm it is open now.' : '',
+    hours > 0 && hours <= 10 ? `Listed as open only about ${hours} hours a week.` : '',
+  ].filter(Boolean).join(' ');
+}
 function sourcePoint(a: string | undefined, b: string | undefined): { lat: number | null; lng: number | null } {
   const lat = Number(a), lng = Number(b);
   return a && b && Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)
@@ -165,6 +176,7 @@ export function loadListings(): Listing[] {
       state: r['State'] || '', zip: (r['ZIP'] || '').slice(0, 5),
       phone: r['Phone'] || '', website: r['Website'] || '',
       sourceDirectory: 'hrsa-health-centers',
+      siteNote: siteNote(r) || undefined,
       verificationStatus: r['Healthie verification status'] || 'unverified',
       // Verified org services supersede stale UDS lines (e.g. Tapestry no
       // longer offers dental per its own site, checked 2026-12-20).
