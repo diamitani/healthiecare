@@ -69,6 +69,8 @@ export function haversineMiles(lat1: number, lng1: number, lat2: number, lng2: n
 }
 
 export function isClinicOpenNow(hours: HoursSchedule, now = new Date()): { open: boolean; label: string } {
+  const days = [hours.mon, hours.tue, hours.wed, hours.thu, hours.fri, hours.sat, hours.sun];
+  if (days.every((d) => !d || !d.open)) return { open: false, label: 'Call for hours' };
   const dayKeys: Array<keyof Omit<HoursSchedule, 'notes'>> = [
     'sun',
     'mon',
