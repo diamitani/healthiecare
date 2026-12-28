@@ -474,6 +474,9 @@ export default function App() {
             <p className="mt-2 max-w-md leading-relaxed">
               Healthie allows anyone to find affordable health care through its directory of free clinics, sliding-scale facilities, and Charity Care hospital systems. Informational directory only — not medical, clinical, or legal advice.
             </p>
+            <p className="mt-2 max-w-md leading-relaxed">
+              We use Google Analytics, which sets cookies, to count visits. <a href="/about/#privacy" className="underline hover:text-[#1B2420]">Privacy</a>
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-6">
             <a href="/free-clinics/" className="hover:text-[#1B2420]">Clinics by state</a>
