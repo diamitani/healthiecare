@@ -332,12 +332,15 @@ export function coverageStats() {
   const rows = loadListings();
   const bySource: Record<string, number> = {};
   const byStatus: Record<string, number> = {};
+  const byState: Record<string, number> = {};
   for (const r of rows) {
     bySource[r.sourceDirectory] = (bySource[r.sourceDirectory] || 0) + 1;
     byStatus[r.verificationStatus] = (byStatus[r.verificationStatus] || 0) + 1;
+    const st = (r.state || '').toUpperCase();
+    if (st) byState[st] = (byState[st] || 0) + 1;
   }
   return {
-    totalListings: rows.length, bySource, byVerificationStatus: byStatus,
+    totalListings: rows.length, bySource, byVerificationStatus: byStatus, byState,
     statesCovered: new Set(rows.map(r => r.state)).size,
     platformKey: 'healthie',
     note: 'Verified-price rows carry sourced posted schedules; directory-listing rows are price-not-posted unless fee note says otherwise. Call to confirm.',

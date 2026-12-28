@@ -9,7 +9,35 @@
     }
   },
   "rewrites": [
-    { "source": "/mcp", "destination": "/api/mcp" },
-    { "source": "/clinic/:id", "destination": "/app.html" }
+    {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    },
+    {
+      "source": "/clinic/:id",
+      "destination": "/app.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/privacy",
+      "destination": "/about/#privacy",
+      "permanent": false
+    },
+    {
+      "source": "/privacy/",
+      "destination": "/about/#privacy",
+      "permanent": false
+    },
+    {
+      "source": "/data-sources",
+      "destination": "/about/",
+      "permanent": false
+    },
+    {
+      "source": "/data-sources/",
+      "destination": "/about/",
+      "permanent": false
+    }
   ]
 }

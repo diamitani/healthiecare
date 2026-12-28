@@ -29,6 +29,7 @@ import { haversineMiles, isClinicOpenNow, resolveZipCenter } from '../lib/eligib
 import { getZipCentroid } from '../lib/zipCentroids.ts';
 import type { Clinic, ClinicReport } from '../types/healthie.ts';
 import { fmtCount, useDirectoryStats } from '../lib/useDirectoryStats.ts';
+import type { Lang } from '../lib/i18n.ts';
 
 const SERVICE_OPTIONS = [
   'All Services',
@@ -78,6 +79,7 @@ function safeHttpUrl(raw: string | undefined): string | null {
 }
 
 interface ClinicsPageProps {
+  lang?: Lang;
   clinics: Clinic[];
   savedIds: string[];
   initialZip?: string;
@@ -90,6 +92,7 @@ interface ClinicsPageProps {
 }
 
 export default function ClinicsPage({
+  lang = 'en',
   clinics,
   savedIds,
   initialZip = '',
@@ -103,6 +106,11 @@ export default function ClinicsPage({
   const stats = useDirectoryStats();
   const [serverClinics, setServerClinics] = useState<Clinic[] | null>(null);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
+  const [searchLoading, setSearchLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [searchError, setSearchError] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
+  const es = lang === 'es';
   const hasInitialZip = Boolean(initialZip.trim());
   const [zipInput, setZipInput] = useState(initialZip.trim());
   const [searchQuery, setSearchQuery] = useState('');
@@ -181,24 +189,21 @@ export default function ClinicsPage({
 
   const stateCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const c of clinics) {
-      const code = c.state.toUpperCase();
-      counts.set(code, (counts.get(code) || 0) + 1);
-    }
+    for (const [code, n] of Object.entries(stats?.byState || {})) counts.set(code.toUpperCase(), n);
     return counts;
-  }, [clinics]);
+  }, [stats]);
 
   const availableStates = useMemo(
     () =>
       US_STATES_AZ.map((s) => ({
         ...s,
-        count: stateCounts.get(s.code) || 0,
+        count: stateCounts.get(s.code) ?? null,
       })),
     [stateCounts]
   );
 
   const coveredJurisdictionsCount = useMemo(
-    () => availableStates.filter((s) => s.count > 0).length,
+    () => availableStates.filter((s) => (s.count ?? 0) > 0).length,
     [availableStates]
   );
 
@@ -213,35 +218,47 @@ export default function ClinicsPage({
     return fromZip ? { lat: fromZip.lat, lng: fromZip.lng } : null;
   }, [geoCoords, zipInput, clinics, zctaCenter]);
 
-  // Directory search over the full 24,059-listing dataset via official API.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const params = new URLSearchParams({ limit: '200' });
-      const zip = zipInput.trim();
-      if (/^\d{5}$/.test(zip)) params.set('zip', zip);
-      else if (zip) params.set('q', zip);
-      if (searchQuery.trim()) params.set('q', searchQuery.trim());
-      if (stateFilter !== 'ALL') params.set('state', stateFilter);
-      if (directoryFilter !== 'ALL') params.set('source', directoryFilter);
-      if (serviceFilter !== 'All Services') params.set('service', serviceFilter);
-      if (postedFeesOnly) params.set('verifiedPriceOnly', 'true');
-      if (radiusMiles > 0 && searchCenter) {
-        params.set('latitude', String(searchCenter.lat));
-        params.set('longitude', String(searchCenter.lng));
-        params.set('radiusMiles', String(radiusMiles));
-      }
-      fetch(`/api/v1/clinics?${params}`)
-        .then((r) => (r.ok ? safeJson(r) : null))
-        .then((d) => {
-          if (!d || !Array.isArray(d.results)) return;
-          setServerTotal(d.total);
-          setServerClinics(d.results.map(listingToClinic));
-        })
-        .catch(() => {});
-    }, 300);
-    return () => clearTimeout(t);
+  const buildSearchParams = useCallback((offset: number) => {
+    const params = new URLSearchParams({ limit: '200', offset: String(offset) });
+    const zip = zipInput.trim();
+    if (/^\d{5}$/.test(zip)) params.set('zip', zip);
+    else if (zip) params.set('q', zip);
+    if (searchQuery.trim()) params.set('q', searchQuery.trim());
+    if (stateFilter !== 'ALL') params.set('state', stateFilter);
+    if (directoryFilter !== 'ALL') params.set('source', directoryFilter);
+    if (serviceFilter !== 'All Services') params.set('service', serviceFilter);
+    if (postedFeesOnly) params.set('verifiedPriceOnly', 'true');
+    if (radiusMiles > 0 && searchCenter) {
+      params.set('latitude', String(searchCenter.lat));
+      params.set('longitude', String(searchCenter.lng));
+      params.set('radiusMiles', String(radiusMiles));
+    }
+    return params;
   }, [zipInput, searchQuery, stateFilter, directoryFilter, serviceFilter, postedFeesOnly, radiusMiles, searchCenter]);
 
+  // Directory search over the full dataset via official API. While a search
+  // is in flight we show a skeleton keyed to the ZIP, never the seed list.
+  useEffect(() => {
+    setSearchLoading(true);
+    setSearchError(false);
+    let active = true;
+    const t = setTimeout(() => {
+      fetch(`/api/v1/clinics?${buildSearchParams(0)}`)
+        .then((r) => (r.ok ? safeJson(r) : null))
+        .then((d) => {
+          if (!active) return;
+          if (d && Array.isArray(d.results)) {
+            setServerTotal(typeof d.total === 'number' ? d.total : d.results.length);
+            setServerClinics(d.results.map(listingToClinic));
+          } else {
+            setServerClinics(null); setServerTotal(null); setSearchError(true);
+          }
+        })
+        .catch(() => { if (active) { setServerClinics(null); setServerTotal(null); setSearchError(true); } })
+        .finally(() => { if (active) setSearchLoading(false); });
+    }, 300);
+    return () => { active = false; clearTimeout(t); };
+  }, [buildSearchParams, retryKey]);
 
   const filteredClinics = useMemo(() => {
     const now = new Date();
@@ -255,18 +272,20 @@ export default function ClinicsPage({
           : undefined,
       }))
       .filter((c) => {
-        if (stateFilter !== 'ALL' && c.state.toUpperCase() !== stateFilter) return false;
+        if (!serverClinics && stateFilter !== 'ALL' && c.state.toUpperCase() !== stateFilter) return false;
         if (costFilter !== 'all' && c.costType !== costFilter) return false;
-        if (serviceFilter !== 'All Services' && !c.services.includes(serviceFilter)) return false;
-        if (directoryFilter !== 'ALL' && (c.sourceDirectory || 'hrsa-health-centers') !== directoryFilter) return false;
+        if (!serverClinics && serviceFilter !== 'All Services' && !c.services.includes(serviceFilter)) return false;
+        if (!serverClinics && directoryFilter !== 'ALL' && (c.sourceDirectory || 'hrsa-health-centers') !== directoryFilter) return false;
         if (walkInOnly && !c.walkIn) return false;
         if (openNowOnly && !isClinicOpenNow(c.hours, now).open) return false;
-        if (postedFeesOnly && !c.feeSchedule) return false;
+        if (!serverClinics && postedFeesOnly && !c.feeSchedule) return false;
         if (savedOnly && !savedIds.includes(c.id)) return false;
         if (q) {
-          const hay =
-            `${c.name} ${c.city} ${c.state} ${c.zip} ${c.neighborhood || ''} ${c.services.join(' ')} ${c.languages.join(' ')}`.toLowerCase();
-          if (!hay.includes(q)) return false;
+          if (!serverClinics) {
+            const hay =
+              `${c.name} ${(c as any).organization || ''} ${c.city} ${c.state} ${c.zip} ${c.neighborhood || ''} ${c.services.join(' ')} ${c.languages.join(' ')}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
         }
         if (radiusMiles > 0 && searchCenter && !serverClinics &&
             typeof c.distanceMiles !== 'number') return false;
@@ -331,6 +350,29 @@ export default function ClinicsPage({
     () => filteredClinics.slice(0, gridLimit),
     [filteredClinics, gridLimit]
   );
+  const clientFilterActive = costFilter !== 'all' || walkInOnly || openNowOnly || savedOnly;
+  const totalMatching = clientFilterActive ? filteredClinics.length : (serverTotal ?? filteredClinics.length);
+  const hasMoreServerPages = Boolean(serverClinics && serverTotal != null && serverClinics.length < serverTotal);
+  const remainingCount = clientFilterActive
+    ? Math.max(0, filteredClinics.length - visibleCardClinics.length)
+    : Math.max(0, totalMatching - visibleCardClinics.length);
+  const loadMore = async () => {
+    const nextLimit = gridLimit + 48;
+    if (nextLimit > filteredClinics.length && hasMoreServerPages && serverClinics) {
+      setLoadingMore(true);
+      try {
+        const r = await fetch(`/api/v1/clinics?${buildSearchParams(serverClinics.length)}`);
+        const d: any = r.ok ? await safeJson(r) : null;
+        if (d && Array.isArray(d.results) && d.results.length > 0) {
+          const seen = new Set(serverClinics.map((c) => c.id));
+          setServerClinics([...serverClinics, ...d.results.map(listingToClinic).filter((c: Clinic) => !seen.has(c.id))]);
+          if (typeof d.total === 'number') setServerTotal(d.total);
+        }
+      } catch {}
+      setLoadingMore(false);
+    }
+    setGridLimit(nextLimit);
+  };
 
   function toggleSort(col: SortColumn) {
     if (sortCol === col) {
@@ -491,7 +533,7 @@ export default function ClinicsPage({
             <p className="text-xs font-medium text-[#01696f]">
               Nationwide Public Directory ·{' '}
               <span className="font-mono tabular-nums">{fmtCount(stats?.totalListings)}</span> Clinic Listings ({fmtCount(stats?.byVerificationStatus?.['verified-price'])} verified-price) Across{' '}
-              <span className="font-mono tabular-nums">{coveredJurisdictionsCount}</span> States &amp; DC
+              <span className="font-mono tabular-nums">{stats?.byState ? coveredJurisdictionsCount : '…'}</span> States &amp; DC
             </p>
             <h1 className="mt-2 font-editorial text-4xl font-medium text-[#1B2420] sm:text-5xl">
               {viewMode === 'index'
@@ -629,7 +671,7 @@ export default function ClinicsPage({
                 >
                   {availableStates.map((st) => (
                     <option key={st.code} value={st.code}>
-                      {st.name} ({st.count} indexed)
+                      {st.name}{st.count != null ? ` (${st.count.toLocaleString('en-US')} listings)` : ''}
                     </option>
                   ))}
                 </select>
@@ -869,7 +911,7 @@ export default function ClinicsPage({
                     setRadiusMiles(0);
                   }
                 }}
-                placeholder="ZIP or city (e.g. 60607, Austin)"
+                placeholder={es ? "Código postal o ciudad (ej. 60607, Austin)" : "ZIP or city (e.g. 60607, Austin)"}
                 className="min-w-0 flex-1 rounded-lg border border-[#E2DACB] bg-[#FDFBF6] px-3 py-2 font-mono text-xs tabular-nums text-[#1B2420] focus:border-[#01696f] focus:outline-none"
               />
               <button
@@ -886,7 +928,7 @@ export default function ClinicsPage({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Clinic, neighborhood, or language..."
+              placeholder={es ? "Clínica, barrio o idioma..." : "Clinic, neighborhood, or language..."}
               className="rounded-lg border border-[#E2DACB] bg-[#FDFBF6] px-3 py-2 text-sm text-[#1B2420] focus:border-[#01696f] focus:outline-none"
             />
 
@@ -904,7 +946,7 @@ export default function ClinicsPage({
               <option value="ALL">All 50 States &amp; DC ({fmtCount(stats?.totalListings)})</option>
               {availableStates.map((st) => (
                 <option key={st.code} value={st.code}>
-                  {st.name} ({st.count})
+                  {st.name}{st.count != null ? ` (${st.count.toLocaleString('en-US')})` : ''}
                 </option>
               ))}
             </select>
@@ -1019,16 +1061,21 @@ export default function ClinicsPage({
 
         {/* Results Count */}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 text-xs text-[#52605A]">
-          <span>
-            Showing{' '}
-            <strong className="font-mono tabular-nums text-[#1B2420]">
-              {filteredClinics.length}
-            </strong>{' '}
-            of {fmtCount(serverTotal ?? stats?.totalListings)} listings
-            {stateFilter !== 'ALL'
-              ? ` in ${US_STATES_AZ.find((s) => s.code === stateFilter)?.name || stateFilter}`
-              : ' nationwide'}
-            {zipInput && radiusMiles > 0 && searchCenter ? ` within ${radiusMiles} miles of ${zipInput}` : ''}
+          <span aria-live="polite">
+            {searchLoading ? (
+              <span role="status">{es ? 'Buscando clínicas' : 'Searching clinics'}{zipInput.trim() ? ` ${es ? 'cerca de' : 'near'} ${zipInput.trim()}` : ''}…</span>
+            ) : (
+              <>
+                {es ? 'Mostrando' : 'Showing'}{' '}
+                <strong className="font-mono tabular-nums text-[#1B2420]">{(viewMode === 'index' ? pagedIndexClinics.length : viewMode === 'map' ? filteredClinics.length : visibleCardClinics.length).toLocaleString('en-US')}</strong>{' '}
+                {es ? 'de' : 'of'} {totalMatching.toLocaleString('en-US')} {es ? 'listados' : 'listings'}
+                {zipInput.trim() && radiusMiles > 0 && searchCenter
+                  ? ` ${es ? 'dentro de' : 'within'} ${radiusMiles} ${es ? 'millas de' : 'miles of'} ${zipInput.trim()}`
+                  : stateFilter !== 'ALL'
+                    ? ` ${es ? 'en' : 'in'} ${US_STATES_AZ.find((s) => s.code === stateFilter)?.name || stateFilter}`
+                    : ` ${es ? 'en todo el país' : 'nationwide'}`}
+              </>
+            )}
           </span>
 
           <div className="flex flex-wrap items-center gap-4">
@@ -1076,8 +1123,25 @@ export default function ClinicsPage({
           </div>
         </div>
 
-        {/* Empty State */}
-        {filteredClinics.length === 0 ? (
+        {searchLoading ? (
+          <div role="status" aria-label={es ? 'Cargando clínicas' : 'Loading clinics'} className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[0,1,2,3,4,5].map((i) => (
+              <div key={i} className="animate-pulse rounded-xl border border-[#E2DACB] bg-[#FDFBF6] p-6">
+                <div className="h-3 w-24 rounded bg-[#E2DACB]" />
+                <div className="mt-4 h-6 w-4/5 rounded bg-[#E2DACB]" />
+                <div className="mt-3 h-3 w-3/5 rounded bg-[#E2DACB]" />
+                <div className="mt-6 h-3 w-2/5 rounded bg-[#E2DACB]" />
+              </div>
+            ))}
+            <span className="sr-only">{es ? 'Buscando clínicas' : 'Searching clinics'}{zipInput.trim() ? ` ${zipInput.trim()}` : ''}</span>
+          </div>
+        ) : searchError ? (
+          <div role="alert" className="mt-6 rounded-xl border border-[#E2DACB] bg-[#F5F1E7]/70 p-10 text-center">
+            <h2 className="font-editorial text-3xl font-medium text-[#1B2420]">{es ? 'La búsqueda no está disponible' : 'Search is unavailable right now'}</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-[#52605A]">{es ? 'No pudimos cargar clínicas. Inténtelo de nuevo.' : 'We could not load clinics for this search. Please try again.'}</p>
+            <button type="button" onClick={() => setRetryKey((n) => n + 1)} className="mt-5 rounded-lg bg-[#01696f] px-4 py-2 text-xs font-medium text-[#FDFBF6]">{es ? 'Reintentar' : 'Retry search'}</button>
+          </div>
+        ) : filteredClinics.length === 0 ? (
           <div className="mt-6 rounded-xl border border-[#E2DACB] bg-[#F5F1E7]/70 p-10 text-center">
             <h2 className="font-editorial text-3xl font-medium text-[#1B2420]">
               No clinics match this radius and filter set
@@ -1143,7 +1207,7 @@ export default function ClinicsPage({
                   <button
                     key={st.code}
                     type="button"
-                    title={`${st.name}: ${st.count} verified clinics`}
+                    title={`${st.name}: ${st.count != null ? st.count.toLocaleString('en-US') : '…'} listings`}
                     onClick={() => {
                       setStateFilter(st.code);
                       setRadiusMiles(0);
@@ -1467,14 +1531,15 @@ export default function ClinicsPage({
                   })}
                 </div>
 
-                {filteredClinics.length > gridLimit && (
+                {(remainingCount > 0 || hasMoreServerPages) && (
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                     <button
                       type="button"
-                      onClick={() => setGridLimit((n) => n + 48)}
+                      onClick={loadMore}
+                      disabled={loadingMore}
                       className="rounded-lg border border-[#E2DACB] bg-[#F5F1E7] px-4 py-2 text-xs font-medium text-[#1B2420] hover:border-[#01696f]"
                     >
-                      Load More Clinics ({filteredClinics.length - gridLimit} remaining)
+                      {loadingMore ? (es ? 'Cargando…' : 'Loading…') : `${es ? 'Cargar más clínicas' : 'Load More Clinics'} (${remainingCount.toLocaleString('en-US')} ${es ? 'restantes' : 'remaining'})`}
                     </button>
                     <button
                       type="button"

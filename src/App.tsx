@@ -21,6 +21,7 @@ import HomePage, { type PageRoute } from './pages/HomePage.tsx';
 import InsuranceMarketplacePage from './pages/InsuranceMarketplacePage.tsx';
 import StateGuidePage from './pages/StateGuidePage.tsx';
 import type { Clinic, ClinicReport } from './types/healthie.ts';
+import { STR, type Lang } from './lib/i18n.ts';
 
 interface RouteState {
   page: PageRoute;
@@ -90,17 +91,20 @@ function setMeta(title: string, description: string, path: string) {
   canonical.href = `https://www.healthiecare.com${path}`;
 }
 
-const NAV_ITEMS: Array<{ page: PageRoute; label: string }> = [
-  { page: 'clinics', label: 'Clinics' },
-  { page: 'charity_care', label: 'Charity Care' },
-  { page: 'insurance', label: 'Insurance' },
-  { page: 'states', label: 'State Guide' },
+const NAV_ITEMS: Array<{ page: PageRoute; labelKey: 'clinics'|'charity'|'insurance'|'states' }> = [
+  { page: 'clinics', labelKey: 'clinics' },
+  { page: 'charity_care', labelKey: 'charity' },
+  { page: 'insurance', labelKey: 'insurance' },
+  { page: 'states', labelKey: 'states' },
 ];
 
 export default function App() {
   const [route, setRoute] = useState<RouteState>(() => parseRoute());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [navSearch, setNavSearch] = useState('');
+  const [lang, setLang] = useState<Lang>(() => { try { return localStorage.getItem('healthie-lang') === 'es' ? 'es' : 'en'; } catch { return 'en'; } });
+  const t = STR[lang];
+  useEffect(() => { document.documentElement.lang = lang; try { localStorage.setItem('healthie-lang', lang); } catch {} }, [lang]);
   const [fetchedClinic, setFetchedClinic] = useState<Clinic | null>(null);
   const [detailState, setDetailState] = useState<'idle'|'loading'|'notfound'>('idle');
 
@@ -276,7 +280,7 @@ export default function App() {
     <div className="flex min-h-screen flex-col bg-[#F5F1E7] text-[#1B2420]">
       {/* Strict 3-Zone Editorial Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[#E2DACB] bg-[#F5F1E7]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={() => navigate('home')}
@@ -305,7 +309,7 @@ export default function App() {
                       : 'hover:text-[#1B2420]'
                   }`}
                 >
-                  {item.label}
+                  {t[item.labelKey]}
                 </button>
               );
             })}
@@ -318,17 +322,22 @@ export default function App() {
             >
               <input
                 value={navSearch} onChange={(e) => setNavSearch(e.target.value)}
-                placeholder="Search ZIP or clinic" aria-label="Search ZIP or clinic"
+                placeholder={t.searchPh} aria-label={t.searchPh}
                 className="h-10 w-36 lg:w-44 rounded-lg border border-[#E2DACB] bg-[#FDFBF6] px-3 text-sm"
               />
-              <button type="submit" className="h-10 rounded-lg border border-[#01696f] px-3 text-xs font-medium text-[#01696f]">Search</button>
+              <button type="submit" className="h-10 rounded-lg border border-[#01696f] px-3 text-xs font-medium text-[#01696f]">{t.search}</button>
             </form>
+            <div role="group" aria-label="Language / Idioma" className="flex overflow-hidden rounded-lg border border-[#E2DACB] text-xs font-medium">
+              {(['en','es'] as Lang[]).map((l) => (
+                <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)} className={`min-h-[40px] px-2.5 ${lang === l ? 'bg-[#01696f] text-[#FDFBF6]' : 'bg-[#FDFBF6] text-[#52605A]'}`}>{l === 'en' ? 'EN' : 'ES'}</button>
+              ))}
+            </div>
             <button
               type="button"
               onClick={() => navigate('clinics')}
-              className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-[#01696f] px-4 py-2 text-xs font-medium text-[#FDFBF6] transition-colors hover:bg-[#015156] whitespace-nowrap shrink-0"
+              className="hidden min-h-[40px] items-center justify-center rounded-lg bg-[#01696f] px-4 py-2 text-xs font-medium text-[#FDFBF6] transition-colors hover:bg-[#015156] whitespace-nowrap shrink-0 sm:inline-flex"
             >
-              Find a Clinic
+              {t.findClinic}
             </button>
             <button
               type="button"
@@ -361,7 +370,7 @@ export default function App() {
                       isActive ? 'text-[#01696f]' : 'text-[#1B2420]'
                     }`}
                   >
-                    {item.label}
+                    {t[item.labelKey]}
                   </button>
                 );
               })}
@@ -375,7 +384,7 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 text-center lg:justify-between lg:px-2 lg:text-left">
           <span className="inline-flex items-center gap-2 font-medium">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-            Medical emergency? Call 911 immediately or go to the nearest emergency department.
+            {t.emergency}
           </span>
           <span className="hidden text-[#A85C2A]/85 lg:inline">
             Non-clinical public directory · Free OpenStreetMap · Anonymous search with zero stored health records
@@ -387,6 +396,7 @@ export default function App() {
       <main className="flex-1">
         {route.page === 'home' && (
           <HomePage
+            lang={lang}
             clinics={clinics}
             savedIds={savedIds}
             onNavigate={navigate}
@@ -396,6 +406,7 @@ export default function App() {
 
         {route.page === 'clinics' && (
           <ClinicsPage
+            lang={lang}
             key={`clinics-${route.zip || 'all'}-${route.stateCode || 'ALL'}-${route.viewMode || 'split'}`}
             clinics={clinics}
             savedIds={savedIds}
@@ -484,7 +495,9 @@ export default function App() {
             <a href="/services/mental-health/" className="hover:text-[#1B2420]">Mental health</a>
             <a href="/guides/no-insurance/" className="hover:text-[#1B2420]">No insurance guide</a>
             <a href="/guides/sliding-scale-fees/" className="hover:text-[#1B2420]">Sliding-scale fees</a>
-            <a href="/about/" className="hover:text-[#1B2420]">About</a>
+            <a href="/about/" className="hover:text-[#1B2420]">{t.about}</a>
+            <a href="/about/#privacy" className="hover:text-[#1B2420]">{t.privacy}</a>
+            <a href="/about/" className="hover:text-[#1B2420]">{t.dataSources}</a>
             {NAV_ITEMS.map((item) => (
               <button
                 key={item.page}
@@ -492,7 +505,7 @@ export default function App() {
                 onClick={() => navigate(item.page)}
                 className="transition-colors hover:text-[#1B2420]"
               >
-                {item.label}
+                {t[item.labelKey]}
               </button>
             ))}
           </div>
