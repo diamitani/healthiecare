@@ -65,6 +65,18 @@ export default function HomePage({
   onToggleSave,
 }: HomePageProps) {
   const [heroZip, setHeroZip] = useState('');
+  const [calc, setCalc] = useState({ householdSize: '2', annualIncomeUsd: '30000' });
+  const [calcResult, setCalcResult] = useState<any>(null);
+  const [calcState, setCalcState] = useState<'idle' | 'sending' | 'error'>('idle');
+  const submitCalculator = async (e: React.FormEvent) => {
+    e.preventDefault(); setCalcState('sending');
+    try {
+      const res = await fetch('/api/v1/calculator', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ householdSize: Number(calc.householdSize), annualIncomeUsd: Number(calc.annualIncomeUsd) }) });
+      const data: any = await safeJson(res);
+      if (res.ok && data?.band) { setCalcResult(data); setCalcState('idle'); } else setCalcState('error');
+    } catch { setCalcState('error'); }
+  };
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [waitlist, setWaitlist] = useState({ name: '', email: '', phone: '', interest: 'Finding affordable care', consent: false });
   const [waitlistState, setWaitlistState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
@@ -144,6 +156,31 @@ export default function HomePage({
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>
+              </form>
+
+              {/* Pay calculator: calculator-first, above the fold */}
+              <form id="pay-calculator" onSubmit={submitCalculator} className="mt-4 rounded-xl border-2 border-[#01696f]/50 bg-[#E7F2F2] p-4">
+                <h2 className="font-editorial text-2xl font-medium text-[#1B2420]">Pay calculator: what would you actually pay?</h2>
+                <p className="mt-1 text-sm text-[#52605A]">Estimate your sliding-scale band from household size and income. Free, no account, no health information.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  <label className="text-xs font-medium text-[#1B2420]">Household size
+                    <input required type="number" min="1" max="20" inputMode="numeric" value={calc.householdSize} onChange={(e) => setCalc({ ...calc, householdSize: e.target.value })} className="mt-1 min-h-[44px] w-full rounded-lg border border-[#E2DACB] bg-white px-3 text-sm" /></label>
+                  <label className="text-xs font-medium text-[#1B2420]">Annual income (USD)
+                    <input required type="number" min="0" inputMode="numeric" value={calc.annualIncomeUsd} onChange={(e) => setCalc({ ...calc, annualIncomeUsd: e.target.value })} className="mt-1 min-h-[44px] w-full rounded-lg border border-[#E2DACB] bg-white px-3 text-sm" /></label>
+                </div>
+                <button type="submit" disabled={calcState === 'sending'} className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#01696f] px-5 text-sm font-medium text-[#FDFBF6] hover:bg-[#015156] disabled:opacity-60">
+                  {calcState === 'sending' ? 'Calculating...' : 'Estimate what I would pay'} <ArrowRight className="h-4 w-4" />
+                </button>
+                {calcState === 'error' && <p className="mt-2 text-xs text-red-700">Calculator unavailable right now. Search clinics above; sliding-scale clinics never turn you away for inability to pay.</p>}
+                {calcResult && (
+                  <div className="mt-3 rounded-lg bg-white/80 p-3 text-sm text-[#1B2420]" aria-live="polite">
+                    <p className="font-medium">You are at {calcResult.percentFpl}% of the 2026 federal poverty guideline.</p>
+                    <p className="mt-1">{calcResult.band}</p>
+                    <p className="mt-2 text-xs text-[#52605A]">Bring: {(calcResult.documentsToBring || []).join(' · ')}</p>
+                    <p className="mt-1 text-xs text-[#52605A]">{calcResult.disclaimer}</p>
+                    <button type="button" onClick={() => onNavigate('clinics', { zip: heroZip.trim() || '60607' })} className="mt-2 text-xs font-semibold text-[#01696f] hover:underline">Find clinics near {heroZip.trim() || 'you'} →</button>
+                  </div>
+                )}
               </form>
             </div>
 
