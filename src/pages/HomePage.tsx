@@ -15,6 +15,7 @@ import { kindLabel } from '../lib/labels.ts';
 import type { Clinic } from '../types/healthie.ts';
 import { fmtCount, useDirectoryStats } from '../lib/useDirectoryStats.ts';
 import { safeJson } from '../lib/fetchJson.ts';
+import type { Lang } from '../lib/i18n.ts';
 
 const HERO_IMG = '/src/assets/images/hero_chicago_clinic_architecture_1797828292207.jpg';
 const CONSULT_IMG = '/src/assets/images/care_navigation_consultation_1797828292604.jpg';
@@ -29,6 +30,7 @@ export type PageRoute =
   | 'states';
 
 interface HomePageProps {
+  lang?: Lang;
   clinics: Clinic[];
   savedIds: string[];
   onNavigate: (
@@ -59,6 +61,7 @@ const HOME_FAQS = [
 ];
 
 export default function HomePage({
+  lang = 'en',
   clinics,
   savedIds,
   onNavigate,
@@ -94,6 +97,28 @@ export default function HomePage({
   };
   const [imgErr, setImgErr] = useState<Record<string, boolean>>({});
   const stats = useDirectoryStats();
+  const es = lang === 'es';
+  const L = es ? {
+    kicker: 'Los 50 estados y DC · Directorio público de clínicas de bajo costo',
+    h1: 'Encuentre atención médica gratuita y a bajo costo cerca de usted',
+    sub: 'Healthie ayuda a cualquier persona a encontrar atención asequible en clínicas gratuitas, centros con escala móvil de tarifas y hospitales con ayuda financiera.',
+    zipPh: 'Ingrese código postal o ciudad (ej. 60607, Atlanta)...',
+    search: 'Buscar clínicas', fullIndex: 'Índice completo',
+    calcH: 'Calculadora de pago: ¿cuánto pagaría realmente?',
+    calcSub: 'Estime su nivel de tarifa según el tamaño del hogar y los ingresos. Gratis, sin cuenta, sin información de salud.',
+    household: 'Tamaño del hogar', income: 'Ingreso anual (USD)', calcBtn: 'Estimar cuánto pagaría', calculating: 'Calculando...',
+    listings: 'clínicas en todo el país', verified: 'listados con precios verificados publicados',
+  } : {
+    kicker: 'All 50 States & DC · Public Safety-Net Directory',
+    h1: 'Find Free and affordable health care near you',
+    sub: 'Healthie allows anyone to find affordable health care through its directory of free clinics, sliding-scale facilities, and Charity Care hospital systems.',
+    zipPh: 'Enter ZIP or city (e.g. 60607, Atlanta, 90405)...',
+    search: 'Search Clinics', fullIndex: 'Full Index',
+    calcH: 'Pay calculator: what would you actually pay?',
+    calcSub: 'Estimate your sliding-scale band from household size and income. Free, no account, no health information.',
+    household: 'Household size', income: 'Annual income (USD)', calcBtn: 'Estimate what I would pay', calculating: 'Calculating...',
+    listings: 'Clinic listings nationwide', verified: 'listings with verified posted prices',
+  };
   const totalListings = stats?.totalListings;
   const verifiedPrice = stats?.byVerificationStatus?.['verified-price'];
 
@@ -114,13 +139,13 @@ export default function HomePage({
             <div className="flex flex-col justify-between lg:col-span-6">
               <div>
                 <p className="text-xs font-medium text-[#01696f]">
-                  All 50 States &amp; DC · Public Safety-Net Directory
+                  {L.kicker}
                 </p>
                 <h1 className="mt-3 font-editorial text-5xl font-medium leading-[1.03] tracking-tight text-[#1B2420] sm:text-6xl">
-                  Find Free and affordable health care near you
+                  {L.h1}
                 </h1>
                 <p className="mt-5 max-w-xl text-base leading-relaxed text-[#52605A]">
-                  Healthie allows anyone to find affordable health care through its directory of free clinics, sliding-scale facilities, and Charity Care hospital systems.
+                  {L.sub}
                 </p>
               </div>
 
@@ -135,7 +160,7 @@ export default function HomePage({
                       type="text"
                       value={heroZip}
                       onChange={(e) => setHeroZip(e.target.value)}
-                      placeholder="Enter ZIP or city (e.g. 60607, Atlanta, 90405)..."
+                      placeholder={L.zipPh}
                       aria-label="Search clinics by ZIP code"
                       className="min-h-[44px] w-full rounded-lg border border-[#E2DACB] bg-[#F5F1E7]/70 pl-10 pr-3 font-mono text-sm tabular-nums text-[#1B2420] placeholder:font-sans placeholder:text-[#52605A]/70 focus:border-[#01696f] focus:outline-none"
                     />
@@ -146,13 +171,13 @@ export default function HomePage({
                     className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#E2DACB] bg-[#F5F1E7] px-3.5 text-xs font-medium text-[#1B2420] transition-colors hover:border-[#01696f] whitespace-nowrap"
                   >
                     <Crosshair className="h-3.5 w-3.5 text-[#01696f]" />
-                    Full Index
+                    {L.fullIndex}
                   </button>
                   <button
                     type="submit"
                     className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#01696f] px-5 text-sm font-medium text-[#FDFBF6] transition-colors hover:bg-[#015156] whitespace-nowrap"
                   >
-                    Search Clinics
+                    {L.search}
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>
@@ -160,16 +185,16 @@ export default function HomePage({
 
               {/* Pay calculator: calculator-first, above the fold */}
               <form id="pay-calculator" onSubmit={submitCalculator} className="mt-4 rounded-xl border-2 border-[#01696f]/50 bg-[#E7F2F2] p-4">
-                <h2 className="font-editorial text-2xl font-medium text-[#1B2420]">Pay calculator: what would you actually pay?</h2>
-                <p className="mt-1 text-sm text-[#52605A]">Estimate your sliding-scale band from household size and income. Free, no account, no health information.</p>
+                <h2 className="font-editorial text-2xl font-medium text-[#1B2420]">{L.calcH}</h2>
+                <p className="mt-1 text-sm text-[#52605A]">{L.calcSub}</p>
                 <div className="mt-3 grid grid-cols-2 gap-2.5">
-                  <label className="text-xs font-medium text-[#1B2420]">Household size
+                  <label className="text-xs font-medium text-[#1B2420]">{L.household}
                     <input required type="number" min="1" max="20" inputMode="numeric" value={calc.householdSize} onChange={(e) => setCalc({ ...calc, householdSize: e.target.value })} className="mt-1 min-h-[44px] w-full rounded-lg border border-[#E2DACB] bg-white px-3 text-sm" /></label>
-                  <label className="text-xs font-medium text-[#1B2420]">Annual income (USD)
+                  <label className="text-xs font-medium text-[#1B2420]">{L.income}
                     <input required type="number" min="0" inputMode="numeric" value={calc.annualIncomeUsd} onChange={(e) => setCalc({ ...calc, annualIncomeUsd: e.target.value })} className="mt-1 min-h-[44px] w-full rounded-lg border border-[#E2DACB] bg-white px-3 text-sm" /></label>
                 </div>
                 <button type="submit" disabled={calcState === 'sending'} className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#01696f] px-5 text-sm font-medium text-[#FDFBF6] hover:bg-[#015156] disabled:opacity-60">
-                  {calcState === 'sending' ? 'Calculating...' : 'Estimate what I would pay'} <ArrowRight className="h-4 w-4" />
+                  {calcState === 'sending' ? L.calculating : L.calcBtn} <ArrowRight className="h-4 w-4" />
                 </button>
                 {calcState === 'error' && <p className="mt-2 text-xs text-red-700">Calculator unavailable right now. Search clinics above; sliding-scale clinics never turn you away for inability to pay.</p>}
                 {calcResult && (
@@ -211,10 +236,10 @@ export default function HomePage({
           {/* 4-Column Full-Width Editorial Metric Strip */}
           <div className="mt-12 grid grid-cols-2 divide-y divide-[#E2DACB] border-y border-[#E2DACB] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
             <div className="py-5 sm:pr-6">
-              <div className="font-mono text-2xl font-medium tabular-nums text-[#1B2420]">
-                {fmtCount(totalListings)}
+              <div className="font-mono text-2xl font-medium tabular-nums text-[#1B2420]" aria-live="polite">
+                {totalListings == null ? <span role="status" aria-label="Loading clinic counts" className="inline-block h-7 w-28 animate-pulse rounded bg-[#E2DACB] align-middle" /> : fmtCount(totalListings)}
               </div>
-              <div className="mt-1 text-xs text-[#52605A]">Clinic listings nationwide · {fmtCount(verifiedPrice)} with verified posted prices</div>
+              <div className="mt-1 text-xs text-[#52605A]">{L.listings} · {verifiedPrice == null ? <span role="status" aria-label="Loading verified price count" className="inline-block h-3 w-10 animate-pulse rounded bg-[#E2DACB] align-middle" /> : fmtCount(verifiedPrice)} {L.verified}</div>
             </div>
             <div className="py-5 sm:px-6">
               <div className="font-mono text-2xl font-medium tabular-nums text-[#01696f]">

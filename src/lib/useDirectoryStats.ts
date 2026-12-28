@@ -6,6 +6,7 @@ export interface DirectoryStats {
   bySource: Record<string, number>;
   byVerificationStatus: Record<string, number>;
   statesCovered: number;
+  byState?: Record<string, number>;
 }
 
 /** Live coverage counts from the official API; null until loaded. */
